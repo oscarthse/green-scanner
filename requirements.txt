@@ -1,0 +1,6 @@
+duckdb>=2.0
+pandas
+pyarrow
+scikit-learn
+joblib
+streamlit

@@ -1,0 +1,16 @@
+{
+  "n_train": 8000,
+  "n_test": 2000,
+  "majority_class": {
+    "accuracy": 0.315,
+    "within_one_grade": 0.516
+  },
+  "category_rule": {
+    "accuracy": 0.835,
+    "within_one_grade": 0.941
+  },
+  "model": {
+    "accuracy": 0.879,
+    "within_one_grade": 0.957
+  }
+}
