@@ -74,3 +74,65 @@ category of test products and measure again.
 | Manually checked test set | Faked | Not built |
 | Barcode lookup | Real | Cleaned table indexed by barcode |
 | Streamlit page (barcode → grade) | Real | Shows predicted grade, confidence, official grade when it exists |
+
+---
+
+## 2026-10-28 · Work 2 (cont.): First stub replaced — prediction from the product name
+
+**What we believed:** the 87.9% from the skeleton was measured on products that have a
+category, but 87% of unscored products have none. So we tested the case we actually care
+about: **hide the category of every test product** and predict again.
+
+**Split change:** 15% of test products shared name + brand with a training product (same item,
+different barcode). We now split by name + brand group so the test set only has unseen
+products. All numbers below use this split (7,774 train / 2,226 test), so they differ slightly
+from the first entry.
+
+| Setting | Predictor | Accuracy | Within one grade |
+|---|---|---|---|
+| Category known | Majority class | 35.8% | 54.4% |
+| Category known | Category rule | 85.3% | 96.5% |
+| Category known | Gradient boosting | **89.6%** | 96.6% |
+| **Category hidden** | Majority class | 35.8% | 54.4% |
+| **Category hidden** | Gradient boosting (same model) | 36.6% | 56.0% |
+| **Category hidden** | Name → grade (TF-IDF char n-grams + logistic) | **73.9%** | 89.2% |
+| **Category hidden** | Name → category → category rule | **73.9%** | 90.1% |
+
+Name → category hits the rule's exact category 61% of the time.
+
+**What we learned:**
+- Without a category, our first model is no better than guessing "E". All its signal came
+  from the category.
+- The product name recovers most of it: 74% exact, 89–90% within one grade. That doubles the
+  majority baseline, and here a three-condition rule can't do the job. **This is the part
+  that justifies the AI.**
+- Answer to our riskiest question so far: **yes, with a caveat.** We still test on labelled
+  products with their category hidden. Real unscored products may differ in other ways
+  (shorter names, fewer brands: 47% have a brand vs 80% of labelled ones).
+
+**Decision:** the app uses the full model when OFF has a category, and the name model when it
+does not. It shows the inferred "closest category" so the user can see why.
+
+**Technical note:** `CategoryRule` moved to `src/baseline.py`. Defined inside `train.py` it was
+pickled as `__main__.CategoryRule`, and the app could not load it.
+
+### Real / Stub / Faked (updated)
+
+| Component | Today | Why |
+|---|---|---|
+| Ingestion of the OFF subset (Spain) | Stub | Real data, but a 13k sample from the search API; the full HF export needs `HF_TOKEN` |
+| Cleaning (dedupe by barcode, group split by name) | Real | No range checks yet |
+| Category features | Real | OFF category tags |
+| **Category / grade inference from the name** | **Real** | 73.9% with categories hidden |
+| Ingredients parser (animal share, palm oil) | Faked | Fields not in the API sample; parser exists for the HF columns |
+| Packaging parser | Real | Only 10% coverage |
+| Origins parser | Real | Only 4% coverage |
+| Nutrition and labels | Stub | Organic label only |
+| Rule baseline | Real | 85.3% with category |
+| Green-Score model (gradient boosting) | Real | 89.6% with category; trained on Spain only |
+| Confidence score | Stub | Class probability, not calibrated (the name model is often 30–50% confident) |
+| Evaluation | Real | With category and with category hidden; leak-free group split |
+| Error analysis by category / completeness | Faked | Not built → **next** |
+| Test on real unscored products | Faked | No ground truth; needs a small manually checked set |
+| Barcode lookup | Real | |
+| Streamlit page | Real | Picks the model by data available; shows the inferred category |

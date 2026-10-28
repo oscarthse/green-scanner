@@ -21,7 +21,9 @@ streamlit run app.py      # barcode → predicted grade
 |---|---|
 | Ingest OFF (Spain) | `src/ingest.py` |
 | Features (category, packaging, origin, diet/palm, organic) | `src/features.py` |
-| Rule baseline, model, evaluation | `src/train.py` |
+| Rule baseline (most common grade per category) | `src/baseline.py` |
+| Name models for products without a category | `src/name_model.py` |
+| Training and evaluation (with and without category) | `src/train.py` |
 | Demo | `app.py` |
 
 Decisions and the real/faked table live in [LOG.md](LOG.md).

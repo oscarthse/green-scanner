@@ -2,20 +2,21 @@
 
 Outputs:
   data/products.parquet   cleaned products (lookup table for the app)
-  models/model.joblib     featurizer + gradient boosting model
-  reports/metrics.json    accuracy of rule baseline vs model on held-out products
+  models/model.joblib     featurizer, gradient boosting model, name models
+  reports/metrics.json    accuracy with category known and with category hidden
 """
 import json
-from collections import Counter
 from pathlib import Path
 
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 
-from features import GRADES, Featurizer, as_list, to_grade
+from baseline import CategoryRule
+from features import GRADES, Featurizer, to_grade
+from name_model import NameToCategory, NameToGrade, name_text
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "off_es.parquet"
@@ -25,31 +26,6 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     df = df.dropna(subset=["code"]).drop_duplicates("code").set_index("code")
     df["grade"] = df["environmental_score_grade"].map(to_grade)
     return df
-
-
-class CategoryRule:
-    """Most common grade of the most specific category seen at least `min_n` times."""
-
-    def __init__(self, min_n: int = 5):
-        self.min_n = min_n
-
-    def fit(self, df: pd.DataFrame) -> "CategoryRule":
-        by_cat: dict[str, Counter] = {}
-        for cats, g in zip(df["categories_tags"], df["grade"]):
-            for c in as_list(cats):
-                by_cat.setdefault(c, Counter())[g] += 1
-        self.mode = {c: cnt.most_common(1)[0][0] for c, cnt in by_cat.items()
-                     if sum(cnt.values()) >= self.min_n}
-        self.size = {c: sum(by_cat[c].values()) for c in self.mode}
-        self.fallback = df["grade"].mode()[0]
-        return self
-
-    def predict(self, df: pd.DataFrame) -> np.ndarray:
-        out = []
-        for cats in df["categories_tags"]:
-            known = [c for c in as_list(cats) if c in self.mode]
-            out.append(self.mode[min(known, key=self.size.get)] if known else self.fallback)
-        return np.array(out)
 
 
 def scores(y_true, y_pred) -> dict:
@@ -66,26 +42,47 @@ def main() -> None:
           f"({len(labelled) / len(df):.0%})")
     print("grade distribution:", labelled["grade"].value_counts().sort_index().to_dict())
 
-    train, test = train_test_split(labelled, test_size=0.2, random_state=42,
-                                   stratify=labelled["grade"])
+    # 15% of products share name + brand with another barcode; keep each such
+    # group on one side of the split so the test set has only unseen products
+    split = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+    train_idx, test_idx = next(split.split(labelled, groups=name_text(labelled)))
+    train, test = labelled.iloc[train_idx], labelled.iloc[test_idx]
 
     rule = CategoryRule().fit(train)
     feat = Featurizer().fit(train)
     model = HistGradientBoostingClassifier(max_iter=300, learning_rate=0.1, random_state=42)
     model.fit(feat.transform(train), train["grade"])
 
+    name_grade = NameToGrade().fit(train)
+    name_cat = NameToCategory(rule).fit(train)
+
+    # 87% of unscored products have no category: simulate that on the test set
+    hidden = test.assign(categories_tags=[[]] * len(test), food_groups_tags=[[]] * len(test))
+    majority = [train["grade"].mode()[0]] * len(test)
     metrics = {
         "n_train": len(train),
         "n_test": len(test),
-        "majority_class": scores(test["grade"], [train["grade"].mode()[0]] * len(test)),
-        "category_rule": scores(test["grade"], rule.predict(test)),
-        "model": scores(test["grade"], model.predict(feat.transform(test))),
+        "with_category": {
+            "majority_class": scores(test["grade"], majority),
+            "category_rule": scores(test["grade"], rule.predict(test)),
+            "model": scores(test["grade"], model.predict(feat.transform(test))),
+        },
+        "category_hidden": {
+            "majority_class": scores(test["grade"], majority),
+            "model_without_category": scores(test["grade"], model.predict(feat.transform(hidden))),
+            "name_to_grade": scores(test["grade"], name_grade.predict(hidden)),
+            "name_to_category_to_rule": scores(test["grade"], name_cat.predict(hidden)),
+        },
     }
+    true_cat = test["categories_tags"].map(rule.category)
+    metrics["category_hidden"]["name_to_category_exact_match"] = round(
+        float((name_cat.predict_category(hidden) == true_cat).mean()), 3)
     print(json.dumps(metrics, indent=2))
 
     (ROOT / "models").mkdir(exist_ok=True)
     (ROOT / "reports").mkdir(exist_ok=True)
-    joblib.dump({"featurizer": feat, "model": model}, ROOT / "models" / "model.joblib")
+    joblib.dump({"featurizer": feat, "model": model, "name_to_grade": name_grade,
+                 "name_to_category": name_cat}, ROOT / "models" / "model.joblib")
     (ROOT / "reports" / "metrics.json").write_text(json.dumps(metrics, indent=2))
     df.reset_index().to_parquet(ROOT / "data" / "products.parquet")
 
