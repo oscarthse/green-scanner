@@ -136,3 +136,73 @@ pickled as `__main__.CategoryRule`, and the app could not load it.
 | Test on real unscored products | Faked | No ground truth; needs a small manually checked set |
 | Barcode lookup | Real | |
 | Streamlit page | Real | Picks the model by data available; shows the inferred category |
+
+---
+
+## 2026-11-29 · Demo-day preparation (2 Dec Tool Expo)
+
+**What we believed:** at the expo other teams will scan or name products we have never seen,
+and the name model is often only 30–50% confident. Showing a confident-looking wrong grade
+would mislead a visitor more than saying "not sure".
+
+**What we changed:**
+- **Keyword-rule baseline** (`NameKeywordRule`): the honest "three-condition rule" for products
+  with no category (meat/dairy/coffee words → E, fruit/veg/staples words → A or B, else the
+  majority grade). Reported in `metrics.json` under `category_hidden.name_keyword_rule`.
+- **"Not sure" threshold:** the lowest confidence at which the name model is right at least 80%
+  of the time, chosen on out-of-fold predictions on the *training* set so the test set is not
+  used to tune it. Below it the app shows "not sure · probably X or Y".
+- **Error analysis by food group** → `reports/error_by_group.csv`, and accuracy by confidence
+  band → `reports/confidence.csv`.
+- **App:** a "Type a product name" tab for products that are not in our 13k sample; a list of
+  unscored demo barcodes (`reports/demo_barcodes.csv`); a plain results table instead of raw JSON.
+- **Smoke test** (`scripts/smoke_test.py`) for the exact demo path, as asked in Session 3.
+- **Hand-checked set tooling** (`scripts/handcheck.py`): picks 30 scored products that look
+  unscored (short name, no brand or a store brand), 5 per food group. Still has to be checked
+  by hand, one batch of 6 per member.
+
+**Blocker fixed:** on 29 Nov `ingest.py` failed with HTTP 400. The OFF search index renamed
+its fields (`countries_tags` → `countries`, `categories_tags` → `categories`,
+`ecoscore_*` → `environmental_score_*`) and no longer returns `ecoscore_data`. Origins,
+packaging and labels now come from the product's own declared fields. Ingredients analysis
+(vegan, palm oil) and the ingredient count are now returned too, so those features are no longer
+empty. Labels that are themselves a score (Nutri-Score, Green-Score) are dropped to avoid leaking
+the answer. Because the data changed, the numbers below replace the 10 Nov ones.
+
+**Second blocker, caught in the results:** the first run gave grades A and E only (no B, C, D)
+and a meaningless 95.5%. The search ranks hits by relevance and stops at 10,000, so one "any
+grade" query was filled entirely by the rarest grades (A+ and F). We now query each grade
+separately: 2,000 products per grade A–E. Classes are balanced on purpose, so the majority
+baseline is about 20% by construction and the accuracy is not a natural-distribution figure.
+
+**Results (29 Nov, balanced sample: 7,672 train / 1,979 test, leak-free group split):**
+
+| Setting | Predictor | Exact | Within one grade |
+|---|---|---|---|
+| Category known | Majority class | 19.4% | 57.8% |
+| Category known | Category rule | 74.7% | 93.8% |
+| Category known | Gradient boosting | **85.7%** | 95.6% |
+| Category hidden | Majority class | 19.4% | 57.8% |
+| Category hidden | Keyword rule on the name (no AI) | 22.4% | 61.4% |
+| Category hidden | Gradient boosting (same model) | 27.8% | 63.0% |
+| Category hidden | Name → grade (TF-IDF + logistic) | **66.2%** | 86.4% |
+| Category hidden | Name → category → rule | 64.4% | 85.4% |
+
+**Confidence:** threshold 65% (chosen on training folds). 54% of products are shown with a
+grade, and those are right 83.7% of the time; the other 46% show "not sure" (they would have been
+right only 46% of the time).
+
+**Error analysis (name model, category hidden):** weakest on ready meals (53%) and drinks (57%),
+strongest on meat & fish (71%) and dairy (69%). At the expo we demo strong groups first and say
+openly that drinks and ready meals are where it should not be trusted.
+
+**What we learned:**
+- The honest no-AI rule (keywords) barely beats guessing (22.4% vs 19.4%). The name model triples
+  it. This answers the PAIBS test: a three-condition rule does not do the job.
+- With a category, the model now beats the category rule by 11 points (vs 4 on 10 Nov), because
+  ingredients analysis (vegan, palm oil) and ingredient counts are finally in the data.
+- These are balanced-class figures; on the natural distribution the numbers would differ.
+
+**Real / Stub / Faked changes:** confidence score Stub → Real (thresholded, still not
+calibrated); error analysis Faked → Real; test on real unscored products stays Faked until
+`eval/handcheck.csv` exists.

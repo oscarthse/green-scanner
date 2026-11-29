@@ -1,0 +1,578 @@
+diff --git a/LOG.md b/LOG.md
+index 27810c7..4ad2b25 100644
+--- a/LOG.md
++++ b/LOG.md
+@@ -136,3 +136,34 @@ pickled as `__main__.CategoryRule`, and the app could not load it.
+ | Test on real unscored products | Faked | No ground truth; needs a small manually checked set |
+ | Barcode lookup | Real | |
+ | Streamlit page | Real | Picks the model by data available; shows the inferred category |
++
++---
++
++## 2026-11-29 · Demo-day preparation (2 Dec Tool Expo)
++
++**What we believed:** at the expo other teams will scan or name products we have never seen,
++and the name model is often only 30–50% confident. Showing a confident-looking wrong grade
++would mislead a visitor more than saying "not sure".
++
++**What we changed:**
++- **Keyword-rule baseline** (`NameKeywordRule`): the honest "three-condition rule" for products
++  with no category (meat/dairy/coffee words → E, fruit/veg/staples words → A or B, else the
++  majority grade). Reported in `metrics.json` under `category_hidden.name_keyword_rule`.
++- **"Not sure" threshold:** the lowest confidence at which the name model is right at least 80%
++  of the time, chosen on out-of-fold predictions on the *training* set so the test set is not
++  used to tune it. Below it the app shows "not sure · probably X or Y".
++- **Error analysis by food group** → `reports/error_by_group.csv`, and accuracy by confidence
++  band → `reports/confidence.csv`.
++- **App:** a "Type a product name" tab for products that are not in our 13k sample; a list of
++  unscored demo barcodes (`reports/demo_barcodes.csv`); a plain results table instead of raw JSON.
++- **Smoke test** (`scripts/smoke_test.py`) for the exact demo path, as asked in Session 3.
++- **Hand-checked set tooling** (`scripts/handcheck.py`): picks 30 scored products that look
++  unscored (short name, no brand or a store brand), 5 per food group. Still has to be checked
++  by hand, one batch of 6 per member.
++
++**Results:** TODO after running `python src/train.py` on the real data: keyword rule vs name
++model, the threshold, share shown as sure, weakest food group.
++
++**Real / Stub / Faked changes:** confidence score Stub → Real (thresholded, still not
++calibrated); error analysis Faked → Real; test on real unscored products stays Faked until
++`eval/handcheck.csv` exists.
+diff --git a/README.md b/README.md
+index 7cf75de..94cc42e 100644
+--- a/README.md
++++ b/README.md
+@@ -10,9 +10,14 @@ python -m venv .venv && source .venv/bin/activate
+ pip install -r requirements.txt
+ python src/ingest.py      # pulls the Spain subset of OFF from Hugging Face → data/off_es.parquet
+ python src/train.py       # cleans, trains rule baseline + model, writes reports/metrics.json
+-streamlit run app.py      # barcode → predicted grade
++python scripts/smoke_test.py   # the exact demo path with one product; run before every merge
++streamlit run app.py      # barcode or product name → predicted grade
+ ```
+ 
++Hand-checked set (Benchmark, set b): `python scripts/handcheck.py pick` writes 30 candidates to
++`eval/handcheck_candidates.csv`; check them by hand, save as `eval/handcheck.csv`, freeze it, then
++`python scripts/handcheck.py score`.
++
+ `data/` and `models/` are rebuilt by the scripts and not committed.
+ 
+ ## Pipeline
+@@ -21,9 +26,11 @@ streamlit run app.py      # barcode → predicted grade
+ |---|---|
+ | Ingest OFF (Spain) | `src/ingest.py` |
+ | Features (category, packaging, origin, diet/palm, organic) | `src/features.py` |
+-| Rule baseline (most common grade per category) | `src/baseline.py` |
++| Rule baselines (most common grade per category; keyword rule on the name) | `src/baseline.py` |
++| Food groups for error analysis | `src/groups.py` |
+ | Name models for products without a category | `src/name_model.py` |
+ | Training and evaluation (with and without category) | `src/train.py` |
+ | Demo | `app.py` |
++| Smoke test, hand-checked set | `scripts/` |
+ 
+ Decisions and the real/faked table live in [LOG.md](LOG.md).
+diff --git a/app.py b/app.py
+index f57af5e..1e3314e 100644
+--- a/app.py
++++ b/app.py
+@@ -1,4 +1,4 @@
+-"""Streamlit demo: type a barcode, get a predicted environmental grade (A–E)."""
++"""Streamlit demo: a barcode or a product name in, a predicted environmental grade (A–E) out."""
+ import json
+ import sys
+ from pathlib import Path
+@@ -10,7 +10,8 @@ import streamlit as st
+ ROOT = Path(__file__).resolve().parent
+ sys.path.insert(0, str(ROOT / "src"))  # so joblib can unpickle Featurizer
+ 
+-COLORS = {"A": "#1e8f4e", "B": "#7ac142", "C": "#f2c12e", "D": "#ef7d1a", "E": "#d7301f"}
++COLORS = {"A": "#1e8f4e", "B": "#7ac142", "C": "#f2c12e", "D": "#ef7d1a", "E": "#d7301f",
++          "?": "#8a8f98"}
+ 
+ 
+ @st.cache_resource
+@@ -21,12 +22,21 @@ def load():
+     return products, bundle, metrics
+ 
+ 
++def read_csv(name: str) -> pd.DataFrame | None:
++    path = ROOT / "reports" / name
++    return pd.read_csv(path, dtype={"code": str}) if path.exists() else None
++
++
+ def predict(bundle, row: pd.DataFrame):
+     """Full model when the product has a category; name model when it does not."""
+     if len(row["categories_tags"].iloc[0]):
+         model = bundle["model"]
+         proba = model.predict_proba(bundle["featurizer"].transform(row))[0]
+         return model.classes_, proba, "category, packaging, origin and labels", None
++    return predict_from_name(bundle, row)
++
++
++def predict_from_name(bundle, row: pd.DataFrame):
+     model = bundle["name_to_grade"]
+     proba = model.predict_proba(row)[0]
+     category = bundle["name_to_category"].predict_category(row)[0]
+@@ -39,35 +49,79 @@ def badge(grade: str, label: str) -> str:
+             f"width:96px;border-radius:12px'>{grade}</div><div>{label}</div></div>")
+ 
+ 
++def show(classes, proba, basis, category, threshold, official=None):
++    order = proba.argsort()[::-1]
++    pred, conf = classes[order[0]], proba[order[0]]
++    if conf >= threshold:
++        html = badge(pred, f"predicted · {conf:.0%} confident")
++    else:
++        # Below the cut-off the model is wrong too often: say so instead of guessing
++        second = classes[order[1]]
++        html = badge("?", f"not sure · probably {pred} or {second}")
++    if official:
++        html += badge(official, "official Green-Score")
++    st.markdown(html, unsafe_allow_html=True)
++    st.caption(f"Based on: {basis}")
++    if category:
++        st.caption(f"Closest category from the name: `{category.split(':', 1)[-1]}`")
++    st.bar_chart(pd.Series(proba, index=classes, name="probability"))
++
++
+ st.set_page_config(page_title="Green Scanner", page_icon="🌱")
+ st.title("🌱 Green Scanner")
+-st.caption("Predicts an environmental grade (A–E) for food sold in Spain, "
+-           "using Open Food Facts products that already have a Green-Score.")
++st.caption("An environmental grade (A–E) for food sold in Spain that has none, learned from "
++           "Open Food Facts products that already have a Green-Score.")
+ 
+ products, bundle, metrics = load()
+-unlabelled = products[products["grade"].isna()]
+-has_cat = unlabelled["categories_tags"].map(len).gt(0)
+-examples = list(unlabelled.index[has_cat][:2]) + list(unlabelled.index[~has_cat][:2])
+-st.write("Try a product with no score:", ", ".join(f"`{c}`" for c in examples))
+-
+-code = st.text_input("Barcode").strip()
+-if code:
+-    if code not in products.index:
+-        st.error("Not in our Open Food Facts table (Spain).")
+-    else:
+-        row = products.loc[[code]]
+-        classes, proba, basis, category = predict(bundle, row)
+-        pred = classes[proba.argmax()]
+-        st.subheader(row["product_name"].iloc[0] or "(no name)")
+-        st.write(row["brands"].iloc[0] or "")
+-        html = badge(pred, f"predicted · {proba.max():.0%} confident")
+-        if isinstance(row["grade"].iloc[0], str):
+-            html += badge(row["grade"].iloc[0], "official Green-Score")
+-        st.markdown(html, unsafe_allow_html=True)
+-        st.caption(f"Based on: {basis}")
+-        if category:
+-            st.caption(f"Closest category from the name: `{category}`")
+-        st.bar_chart(pd.Series(proba, index=classes, name="probability"))
+-
+-with st.expander("How good is the model?"):
+-    st.json(metrics)
++threshold = bundle.get("threshold", 0.5)
++
++scan, typed = st.tabs(["Scan a barcode", "Type a product name"])
++
++with scan:
++    demo = read_csv("demo_barcodes.csv")
++    if demo is not None and len(demo):
++        st.write("Try a product that has no score and no category:")
++        st.dataframe(demo[["code", "product_name", "brands"]], hide_index=True,
++                     use_container_width=True)
++    code = st.text_input("Barcode").strip()
++    if code:
++        if code not in products.index:
++            st.error("Not in our Open Food Facts sample for Spain. "
++                     "Try the 'Type a product name' tab instead.")
++        else:
++            row = products.loc[[code]]
++            st.subheader(row["product_name"].iloc[0] or "(no name)")
++            st.write(row["brands"].iloc[0] or "")
++            official = row["grade"].iloc[0] if isinstance(row["grade"].iloc[0], str) else None
++            show(*predict(bundle, row), threshold, official)
++
++with typed:
++    st.write("Any product, even one that is not in Open Food Facts. "
++             "Spanish, Catalan or English, as it reads on the pack.")
++    name = st.text_input("Product name", placeholder="e.g. Bebida de avena sin azúcar").strip()
++    if name:
++        row = pd.DataFrame({"product_name": [name], "brands": [""]})
++        show(*predict_from_name(bundle, row), threshold)
++
++with st.expander("How good is it, and what is faked?"):
++    hidden = metrics["category_hidden"]
++    rows = [("Always guess the most common grade", hidden["majority_class"]),
++            ("Keyword rule on the name (no AI)", hidden.get("name_keyword_rule")),
++            ("Our name model", hidden["name_to_grade"])]
++    st.write(f"**Products with no category** (the real case), {metrics['n_test']:,} unseen "
++             "Spanish products with a known grade:")
++    st.table(pd.DataFrame(
++        [(label, f"{m['accuracy']:.0%}", f"{m['within_one_grade']:.0%}") for label, m in rows if m],
++        columns=["Method", "Exact grade", "Within one grade"]))
++    if "confidence" in metrics:
++        c = metrics["confidence"]
++        st.write(f"We show a grade when the model is at least {c['threshold']:.0%} confident "
++                 f"({c['share_shown_as_sure']:.0%} of products); then it is right "
++                 f"{c['accuracy_when_sure']:.0%} of the time. Otherwise we say 'not sure'.")
++    groups = read_csv("error_by_group.csv")
++    if groups is not None:
++        st.write("**Where to trust it least** (by food group):")
++        st.dataframe(groups, hide_index=True, use_container_width=True)
++    st.write("**Not real yet:** ingredients parsing, calibrated confidence, and a test on "
++             "truly unscored products. The data is a 13,000-product sample, not the full "
++             "Open Food Facts export. Details in LOG.md.")
+diff --git a/scripts/handcheck.py b/scripts/handcheck.py
+new file mode 100644
+index 0000000..1e737ea
+--- /dev/null
++++ b/scripts/handcheck.py
+@@ -0,0 +1,70 @@
++"""The 30-product hand-checked set from our Benchmark (Session 2, Work 3).
++
++  python scripts/handcheck.py pick   → eval/handcheck_candidates.csv
++      30 scored products that LOOK unscored (short name, no brand or a store
++      brand), 5 per food group, spread over grades. Each member checks 6 on the
++      OFF product page (url column), fixes or removes bad rows, and saves the
++      result as eval/handcheck.csv. Freeze it before running `score`.
++
++  python scripts/handcheck.py score  → accuracy on eval/handcheck.csv
++"""
++import sys
++from pathlib import Path
++
++import joblib
++import numpy as np
++import pandas as pd
++
++ROOT = Path(__file__).resolve().parent.parent
++sys.path.insert(0, str(ROOT / "src"))
++
++from baseline import CategoryRule, NameKeywordRule  # noqa: E402
++from groups import food_group  # noqa: E402
++
++STORE_BRANDS = ("hacendado", "dia", "carrefour", "eroski", "alcampo", "auchan", "lidl",
++                "aldi", "consum", "bonpreu", "mercadona", "el corte ingles", "condis")
++
++
++def unscored_like(df: pd.DataFrame) -> pd.Series:
++    brand = df["brands"].fillna("").str.lower()
++    short = df["product_name"].fillna("").str.split().str.len().between(1, 4)
++    return short & (brand.eq("") | brand.apply(lambda b: any(s in b for s in STORE_BRANDS)))
++
++
++def pick() -> None:
++    df = pd.read_parquet(ROOT / "data" / "products.parquet")
++    df = df[df["grade"].notna() & unscored_like(df)].copy()
++    rule = CategoryRule().fit(df)
++    df["group"] = df["categories_tags"].map(rule.category).map(food_group)
++    picks = []
++    for group, g in df[df["group"] != "other"].groupby("group"):
++        # one per grade first, then fill to 5
++        first = g.groupby("grade").sample(1, random_state=42)
++        rest = g.drop(first.index).sample(max(0, 5 - len(first)), random_state=42)
++        picks.append(pd.concat([first, rest]).head(5))
++    out = pd.concat(picks)[["code", "product_name", "brands", "group", "grade"]]
++    out = out.rename(columns={"grade": "official_grade"})
++    out["url"] = "https://world.openfoodfacts.org/product/" + out["code"].astype(str)
++    out["checked_by"] = ""
++    (ROOT / "eval").mkdir(exist_ok=True)
++    out.to_csv(ROOT / "eval" / "handcheck_candidates.csv", index=False)
++    print(f"wrote {len(out)} candidates; grades: {out['official_grade'].value_counts().to_dict()}")
++
++
++def score() -> None:
++    path = ROOT / "eval" / "handcheck.csv"
++    if not path.exists():
++        sys.exit("eval/handcheck.csv missing: check the candidates by hand first")
++    ev = pd.read_csv(path, dtype={"code": str})
++    bundle = joblib.load(ROOT / "models" / "model.joblib")
++    train = pd.read_parquet(ROOT / "data" / "products.parquet")
++    keyword = NameKeywordRule().fit(train[train["grade"].notna()])
++    truth = ev["official_grade"].to_numpy()
++    for label, pred in [("keyword rule (no AI)", keyword.predict(ev)),
++                        ("name model", bundle["name_to_grade"].predict(ev))]:
++        idx = np.array([" ABCDE".index(g) for g in pred]) - np.array([" ABCDE".index(g) for g in truth])
++        print(f"{label:22s} exact {np.mean(idx == 0):.0%}   within one {np.mean(abs(idx) <= 1):.0%}")
++
++
++if __name__ == "__main__":
++    {"pick": pick, "score": score}.get(sys.argv[1] if len(sys.argv) > 1 else "", lambda: sys.exit(__doc__))()
+diff --git a/scripts/smoke_test.py b/scripts/smoke_test.py
+new file mode 100644
+index 0000000..a93548d
+--- /dev/null
++++ b/scripts/smoke_test.py
+@@ -0,0 +1,56 @@
++"""Critical-path smoke test: the exact path we show on demo day, with one product.
++
++Run before every merge and on the demo laptop:  python scripts/smoke_test.py
++Exits non-zero (and says why) if any step of the demo would break.
++"""
++import sys
++from pathlib import Path
++
++import joblib
++import pandas as pd
++
++ROOT = Path(__file__).resolve().parent.parent
++sys.path.insert(0, str(ROOT / "src"))
++
++
++def step(msg):
++    print(f"  ok  {msg}")
++
++
++def main() -> None:
++    for f in ["data/products.parquet", "models/model.joblib", "reports/metrics.json"]:
++        if not (ROOT / f).exists():
++            sys.exit(f"FAIL  {f} missing: run python src/ingest.py then python src/train.py")
++    step("data, model and metrics files exist")
++
++    products = pd.read_parquet(ROOT / "data" / "products.parquet").set_index("code")
++    bundle = joblib.load(ROOT / "models" / "model.joblib")
++    step(f"loaded {len(products):,} products and the model bundle")
++
++    no_cat = products[products["grade"].isna() & (products["categories_tags"].map(len) == 0)]
++    with_cat = products[products["categories_tags"].map(len) > 0]
++    if no_cat.empty or with_cat.empty:
++        sys.exit("FAIL  need products with and without a category to test both paths")
++
++    row = no_cat.iloc[[0]]
++    proba = bundle["name_to_grade"].predict_proba(row)[0]
++    bundle["name_to_category"].predict_category(row)
++    assert abs(proba.sum() - 1) < 1e-6 and set(bundle["name_to_grade"].classes_) <= set("ABCDE")
++    step(f"barcode {row.index[0]} with no category → name model")
++
++    row = with_cat.iloc[[0]]
++    bundle["model"].predict_proba(bundle["featurizer"].transform(row))
++    step(f"barcode {row.index[0]} with a category → full model")
++
++    typed = pd.DataFrame({"product_name": ["Bebida de avena"], "brands": [""]})
++    bundle["name_to_grade"].predict_proba(typed)
++    step("typed product name → name model")
++
++    if "threshold" not in bundle:
++        sys.exit("FAIL  model has no confidence threshold: retrain with the current train.py")
++    step(f"'not sure' threshold = {bundle['threshold']:.0%}")
++    print("smoke test passed")
++
++
++if __name__ == "__main__":
++    main()
+diff --git a/src/baseline.py b/src/baseline.py
+index 02e643c..8e78de1 100644
+--- a/src/baseline.py
++++ b/src/baseline.py
+@@ -32,3 +32,40 @@ class CategoryRule:
+     def predict(self, df: pd.DataFrame) -> np.ndarray:
+         cats = df["categories_tags"].map(self.category)
+         return np.array([self.mode[c] if c else self.fallback for c in cats])
++
++
++# Keyword lists for the honest "three-condition rule" when a product has no
++# category. Spanish, Catalan and English stems, matched on the lower-cased name.
++HIGH_IMPACT = ("ternera", "vacuno", "buey", "beef", "cordero", "lamb", "chuleta", "hamburguesa",
++               "burger", "jamon", "jamón", "chorizo", "salchich", "embutido", "lomo", "cerdo",
++               "queso", "cheese", "formatge", "mantequilla", "butter", "chocolate", "cafe",
++               "café", "coffee", "gambas", "langostino", "atun", "atún")
++LOW_IMPACT = ("fruta", "fruit", "manzana", "platano", "plátano", "naranja", "verdura",
++              "vegetal", "lechuga", "tomate", "zanahoria", "patata", "legumbre", "lenteja",
++              "garbanzo", "alubia", "judia", "judía", "arroz", "rice", "pasta", "harina",
++              "avena", "oat", "pan ", "bread", "agua", "water")
++
++
++class NameKeywordRule:
++    """No-AI baseline for products without a category.
++
++    Three conditions: a high-impact word → E, a low-impact word → A or B (the
++    most common of the two in training), otherwise the majority grade.
++    """
++
++    def fit(self, df: pd.DataFrame) -> "NameKeywordRule":
++        self.fallback = df["grade"].mode()[0]
++        low = df["grade"].where(df["grade"].isin(["A", "B"])).dropna()
++        self.low_grade = low.mode()[0] if len(low) else "B"
++        return self
++
++    def predict_one(self, name: str) -> str:
++        name = f" {name.lower()} "
++        if any(w in name for w in HIGH_IMPACT):
++            return "E"
++        if any(w in name for w in LOW_IMPACT):
++            return self.low_grade
++        return self.fallback
++
++    def predict(self, df: pd.DataFrame) -> np.ndarray:
++        return np.array([self.predict_one(n) for n in df["product_name"].fillna("")])
+diff --git a/src/groups.py b/src/groups.py
+new file mode 100644
+index 0000000..3877d67
+--- /dev/null
++++ b/src/groups.py
+@@ -0,0 +1,26 @@
++"""Coarse food groups for error analysis and the hand-checked set.
++
++Mapped from the category the rule uses, so every scored product gets one. The
++six groups are the ones planned in our Benchmark (Session 2, Work 3).
++"""
++GROUP_KEYWORDS = [
++    ("meat & fish", ("meat", "beef", "pork", "chicken", "poultry", "ham", "sausage", "fish",
++                     "seafood", "tuna", "charcuterie", "salami")),
++    ("dairy", ("dair", "milk", "cheese", "yogurt", "yoghurt", "butter", "cream")),
++    ("drinks", ("beverage", "drink", "water", "juice", "soda", "coffee", "tea", "wine", "beer")),
++    ("snacks & sweets", ("snack", "biscuit", "cookie", "chocolate", "candy", "confection",
++                         "sweet", "dessert", "cake", "chips", "crisps", "pastr")),
++    ("ready meals", ("meal", "pizza", "sandwich", "soup", "dish", "prepared", "sauce")),
++    ("plant-based staples", ("plant", "fruit", "vegetable", "legume", "cereal", "bread",
++                             "pasta", "rice", "nut", "oil", "flour", "seed")),
++]
++
++
++def food_group(category: str | None) -> str:
++    if not category:
++        return "other"
++    c = category.split(":", 1)[-1]
++    for group, keys in GROUP_KEYWORDS:
++        if any(k in c for k in keys):
++            return group
++    return "other"
+diff --git a/src/train.py b/src/train.py
+index 9bdc4c4..31d1b83 100644
+--- a/src/train.py
++++ b/src/train.py
+@@ -4,6 +4,9 @@ Outputs:
+   data/products.parquet   cleaned products (lookup table for the app)
+   models/model.joblib     featurizer, gradient boosting model, name models
+   reports/metrics.json    accuracy with category known and with category hidden
++  reports/error_by_group.csv     name-model accuracy per food group (category hidden)
++  reports/confidence.csv         name-model accuracy by confidence band (category hidden)
++  reports/demo_barcodes.csv      unscored products to try at the expo
+ """
+ import json
+ from pathlib import Path
+@@ -12,11 +15,15 @@ import joblib
+ import numpy as np
+ import pandas as pd
+ from sklearn.ensemble import HistGradientBoostingClassifier
+-from sklearn.model_selection import GroupShuffleSplit
++from sklearn.model_selection import GroupKFold, GroupShuffleSplit, cross_val_predict
+ 
+-from baseline import CategoryRule
++from baseline import CategoryRule, NameKeywordRule
+ from features import GRADES, Featurizer, to_grade
+-from name_model import NameToCategory, NameToGrade, name_text
++from groups import food_group
++from name_model import NameToCategory, NameToGrade, name_text, text_classifier
++
++# Below this share of correct answers we would rather say "not sure".
++TARGET_ACCURACY = 0.80
+ 
+ ROOT = Path(__file__).resolve().parent.parent
+ RAW = ROOT / "data" / "off_es.parquet"
+@@ -35,6 +42,24 @@ def scores(y_true, y_pred) -> dict:
+             "within_one_grade": round(float((abs(t - p) <= 1).mean()), 3)}
+ 
+ 
++def pick_threshold(train: pd.DataFrame) -> float:
++    """Lowest confidence at which the name model is right >= TARGET_ACCURACY of the time.
++
++    Chosen on out-of-fold predictions on the TRAINING set, so the test set
++    is never used to tune it.
++    """
++    proba = cross_val_predict(text_classifier(), name_text(train), train["grade"],
++                              groups=name_text(train), cv=GroupKFold(n_splits=5),
++                              method="predict_proba")
++    classes = np.array(sorted(train["grade"].unique()))
++    conf, correct = proba.max(axis=1), classes[proba.argmax(axis=1)] == train["grade"].to_numpy()
++    for t in np.arange(0.30, 0.96, 0.05):
++        keep = conf >= t
++        if keep.mean() > 0 and correct[keep].mean() >= TARGET_ACCURACY:
++            return round(float(t), 2)
++    return 0.95
++
++
+ def main() -> None:
+     df = clean(pd.read_parquet(RAW))
+     labelled = df[df["grade"].notna()]
+@@ -55,6 +80,8 @@ def main() -> None:
+ 
+     name_grade = NameToGrade().fit(train)
+     name_cat = NameToCategory(rule).fit(train)
++    keyword = NameKeywordRule().fit(train)
++    threshold = pick_threshold(train)
+ 
+     # 87% of unscored products have no category: simulate that on the test set
+     hidden = test.assign(categories_tags=[[]] * len(test), food_groups_tags=[[]] * len(test))
+@@ -69,6 +96,7 @@ def main() -> None:
+         },
+         "category_hidden": {
+             "majority_class": scores(test["grade"], majority),
++            "name_keyword_rule": scores(test["grade"], keyword.predict(hidden)),
+             "model_without_category": scores(test["grade"], model.predict(feat.transform(hidden))),
+             "name_to_grade": scores(test["grade"], name_grade.predict(hidden)),
+             "name_to_category_to_rule": scores(test["grade"], name_cat.predict(hidden)),
+@@ -77,15 +105,63 @@ def main() -> None:
+     true_cat = test["categories_tags"].map(rule.category)
+     metrics["category_hidden"]["name_to_category_exact_match"] = round(
+         float((name_cat.predict_category(hidden) == true_cat).mean()), 3)
++
++    (ROOT / "reports").mkdir(exist_ok=True)
++
++    # Confidence: how often the name model is right when it is sure vs not sure
++    proba = name_grade.predict_proba(hidden)
++    conf = proba.max(axis=1)
++    pred = name_grade.classes_[proba.argmax(axis=1)]
++    right = pred == test["grade"].to_numpy()
++    sure = conf >= threshold
++    metrics["confidence"] = {
++        "threshold": threshold,
++        "share_shown_as_sure": round(float(sure.mean()), 3),
++        "accuracy_when_sure": round(float(right[sure].mean()), 3) if sure.any() else None,
++        "accuracy_when_not_sure": round(float(right[~sure].mean()), 3) if (~sure).any() else None,
++    }
++    bands = pd.cut(conf, [0, .3, .4, .5, .6, .7, .8, .9, 1.0])
++    (pd.DataFrame({"band": bands, "right": right}).groupby("band", observed=True)["right"]
++       .agg(n="size", accuracy="mean").round(3).reset_index()
++       .assign(band=lambda d: d["band"].astype(str)))\
++        .to_csv(ROOT / "reports" / "confidence.csv", index=False)
++
++    # Error analysis: where the name model should not be trusted
++    groups = true_cat.map(food_group)
++    t_idx = test["grade"].map(GRADES.index).to_numpy()
++    p_idx = np.array([GRADES.index(g) for g in pred])
++    by_group = pd.DataFrame({"group": groups.to_numpy(), "exact": right,
++                             "within_one": abs(t_idx - p_idx) <= 1})
++    (by_group.groupby("group").agg(n=("exact", "size"), accuracy=("exact", "mean"),
++                                   within_one_grade=("within_one", "mean"))
++       .round(3).sort_values("accuracy").reset_index()
++       .to_csv(ROOT / "reports" / "error_by_group.csv", index=False))
+     print(json.dumps(metrics, indent=2))
++    print(pd.read_csv(ROOT / "reports" / "error_by_group.csv").to_string(index=False))
+ 
+     (ROOT / "models").mkdir(exist_ok=True)
+-    (ROOT / "reports").mkdir(exist_ok=True)
+     joblib.dump({"featurizer": feat, "model": model, "name_to_grade": name_grade,
+-                 "name_to_category": name_cat}, ROOT / "models" / "model.joblib")
++                 "name_to_category": name_cat, "threshold": threshold},
++                ROOT / "models" / "model.joblib")
++    demo_barcodes(df, name_grade, threshold)
+     (ROOT / "reports" / "metrics.json").write_text(json.dumps(metrics, indent=2))
+     df.reset_index().to_parquet(ROOT / "data" / "products.parquet")
+ 
+ 
++def demo_barcodes(df: pd.DataFrame, name_grade: NameToGrade, threshold: float) -> None:
++    """Unscored products with no category where the name model is sure: up to 2 per grade."""
++    pool = df[df["grade"].isna() & (df["categories_tags"].map(len) == 0)
++              & df["product_name"].fillna("").str.len().gt(3)]
++    if pool.empty:
++        return
++    proba = name_grade.predict_proba(pool)
++    pool = pool.assign(predicted=name_grade.classes_[proba.argmax(axis=1)],
++                       confidence=proba.max(axis=1).round(2))
++    picks = (pool[pool["confidence"] >= threshold].sort_values("confidence", ascending=False)
++             .drop_duplicates("product_name").groupby("predicted").head(2).sort_values("predicted"))
++    picks.reset_index()[["code", "product_name", "brands", "predicted", "confidence"]]\
++        .to_csv(ROOT / "reports" / "demo_barcodes.csv", index=False)
++
++
+ if __name__ == "__main__":
+     main()

@@ -32,3 +32,40 @@ class CategoryRule:
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         cats = df["categories_tags"].map(self.category)
         return np.array([self.mode[c] if c else self.fallback for c in cats])
+
+
+# Keyword lists for the honest "three-condition rule" when a product has no
+# category. Spanish, Catalan and English stems, matched on the lower-cased name.
+HIGH_IMPACT = ("ternera", "vacuno", "buey", "beef", "cordero", "lamb", "chuleta", "hamburguesa",
+               "burger", "jamon", "jamón", "chorizo", "salchich", "embutido", "lomo", "cerdo",
+               "queso", "cheese", "formatge", "mantequilla", "butter", "chocolate", "cafe",
+               "café", "coffee", "gambas", "langostino", "atun", "atún")
+LOW_IMPACT = ("fruta", "fruit", "manzana", "platano", "plátano", "naranja", "verdura",
+              "vegetal", "lechuga", "tomate", "zanahoria", "patata", "legumbre", "lenteja",
+              "garbanzo", "alubia", "judia", "judía", "arroz", "rice", "pasta", "harina",
+              "avena", "oat", "pan ", "bread", "agua", "water")
+
+
+class NameKeywordRule:
+    """No-AI baseline for products without a category.
+
+    Three conditions: a high-impact word → E, a low-impact word → A or B (the
+    most common of the two in training), otherwise the majority grade.
+    """
+
+    def fit(self, df: pd.DataFrame) -> "NameKeywordRule":
+        self.fallback = df["grade"].mode()[0]
+        low = df["grade"].where(df["grade"].isin(["A", "B"])).dropna()
+        self.low_grade = low.mode()[0] if len(low) else "B"
+        return self
+
+    def predict_one(self, name: str) -> str:
+        name = f" {name.lower()} "
+        if any(w in name for w in HIGH_IMPACT):
+            return "E"
+        if any(w in name for w in LOW_IMPACT):
+            return self.low_grade
+        return self.fallback
+
+    def predict(self, df: pd.DataFrame) -> np.ndarray:
+        return np.array([self.predict_one(n) for n in df["product_name"].fillna("")])
