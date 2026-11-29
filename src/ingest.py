@@ -60,8 +60,10 @@ def search(query: str, pages: int) -> list[dict]:
     for page in range(1, pages + 1):
         params = urllib.parse.urlencode({
             "q": query, "page_size": 1000, "page": page,
-            "fields": "code,product_name,product_name_es,brands,categories_tags,"
-                      "nutriscore_grade,completeness,ecoscore_grade,ecoscore_score,ecoscore_data",
+            "fields": "code,product_name,product_name_es,brands,categories,labels,origins,"
+                      "packagings,ingredients_analysis_tags,ingredients_n,nutriscore_grade,"
+                      "nova_group,completeness,environmental_score_grade,"
+                      "environmental_score_score",
         })
         req = urllib.request.Request(f"{API_URL}?{params}", headers={"User-Agent": USER_AGENT})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -74,38 +76,59 @@ def search(query: str, pages: int) -> list[dict]:
     return hits
 
 
+def tags(h: dict, key: str) -> list[str]:
+    v = h.get(key) or []
+    return list(v) if isinstance(v, list) else [v]
+
+
 def to_row(h: dict) -> dict:
     """Map a search hit onto the Hugging Face column names.
 
-    Only the *inputs* of the Green-Score are taken from ecoscore_data
-    (declared origins, packaging materials, labels), never its sub-scores.
+    The search index renamed its fields in Nov 2026 (categories_tags → categories,
+    ecoscore_* → environmental_score_*; ecoscore_data is gone). Origins, packaging and
+    labels now come from the product's own declared fields. Labels that ARE a score
+    (Nutri-Score, Green-Score) are dropped so they cannot leak the answer.
     """
-    adj = (h.get("ecoscore_data") or {}).get("adjustments") or {}
-    origins = (adj.get("origins_of_ingredients") or {}).get("origins_from_origins_field") or []
-    packagings = (adj.get("packaging") or {}).get("packagings") or []
-    brands = h.get("brands")
+    packagings = h.get("packagings") or []
+    brands = [b.split(":", 1)[-1] for b in tags(h, "brands")]  # "xx:dia" → "dia"
+    labels = [t for t in tags(h, "labels")
+              if not any(k in t for k in ("nutriscore", "green-score", "eco-score", "ecoscore"))]
     return {
         "code": h.get("code"),
         "product_name": h.get("product_name_es") or h.get("product_name"),
-        "brands": ", ".join(brands) if isinstance(brands, list) else brands,
-        "categories_tags": h.get("categories_tags") or [],
+        "brands": ", ".join(brands),
+        "categories_tags": tags(h, "categories"),
+        "ingredients_analysis_tags": tags(h, "ingredients_analysis_tags"),
+        "ingredients_n": h.get("ingredients_n"),
         "packaging_tags": [p["material"] for p in packagings if p.get("material")],
         "packaging_shapes_tags": [p["shape"] for p in packagings if p.get("shape")],
-        "origins_tags": [o for o in origins if o != "en:unknown"],
-        "labels_tags": (adj.get("production_system") or {}).get("labels") or [],
+        "origins_tags": [o for o in tags(h, "origins") if o != "en:unknown"],
+        "labels_tags": labels,
         "nutriscore_grade": h.get("nutriscore_grade"),
+        "nova_group": h.get("nova_group"),
         "completeness": h.get("completeness"),
-        "environmental_score_grade": h.get("ecoscore_grade"),
-        "environmental_score_score": h.get("ecoscore_score"),
+        "environmental_score_grade": h.get("environmental_score_grade"),
+        "environmental_score_score": h.get("environmental_score_score"),
     }
 
 
 def from_api() -> None:
-    spain = 'countries_tags:"en:spain"'
-    print("products with a grade:")
-    hits = search(f"{spain} AND ecoscore_grade:(a-plus OR a OR b OR c OR d OR e OR f)", pages=10)
+    """2,000 products per grade (A–E) + 3,000 without a grade.
+
+    One query per Green-Score grade: the search service ranks by relevance and
+    stops at 10,000 hits, so a single "any grade" query returns only the rarest
+    grades (A+ and F) and no B, C or D at all. A = a-plus + a, E = e + f
+    (1,000 each), B/C/D 2,000 each. The classes are therefore balanced on
+    purpose, not in their natural proportions: declared in LOG.md.
+    """
+    spain = 'countries:"en:spain"'
+    hits = []
+    for grade, pages in [("a-plus", 1), ("a", 1), ("b", 2), ("c", 2), ("d", 2), ("e", 1), ("f", 1)]:
+        print(f"grade {grade}:")
+        hits += search(f"{spain} AND environmental_score_grade:{grade}", pages=pages)
     print("products without a grade:")
-    hits += search(f"{spain} AND NOT ecoscore_grade:(a-plus OR a OR b OR c OR d OR e OR f)", pages=3)
+    graded = "environmental_score_grade:(a-plus OR a OR b OR c OR d OR e OR f)"
+    hits += search(f"{spain} AND NOT {graded}", pages=3)
     df = pd.DataFrame([to_row(h) for h in hits]).reindex(columns=COLUMNS)
     df.to_parquet(OUT)
 

@@ -1,0 +1,11 @@
+code,product_name,brands,predicted,confidence
+8436556380419,Gazpacho,livania,A,0.97
+8425758001956,Aceitunas verdes partidas/ chupadeo,zambudio,A,0.96
+8426617007287,Favoritos red & white,haribo,B,0.93
+8480013214441,Pan de molde,spar,B,0.92
+8437008957043,Pipas,,C,0.97
+2750238002502,Havarti,hacendado,C,0.93
+8410379915409,Queso Burgos,Reny Picot,D,0.96
+2350148001796,Queso semicurado,entrepinares,D,0.95
+5601009989713,Café Moído,,E,0.98
+2240340003363,Pavo al ajillo,,E,0.98
