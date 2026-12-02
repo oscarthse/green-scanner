@@ -1,0 +1,12 @@
+[theme]
+base = "light"
+primaryColor = "#1e8f4e"
+linkColor = "#1e8f4e"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f2f7f3"
+textColor = "#1d2b22"
+borderColor = "#d6e4d9"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+baseRadius = "0.75rem"
+showWidgetBorder = true

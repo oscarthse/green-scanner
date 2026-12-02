@@ -276,3 +276,21 @@ it reads on the pack and predicts an A–E grade. When it is not confident enoug
 | | | | | | | |
 | | | | | | | |
 | | | | | | | |
+
+---
+
+## 2026-12-02 · App redesign for the expo (branch `ui-polish`)
+**Why:** the demo page looked like a raw prototype: barcodes had to be copied from a table, the
+grade was a plain coloured box, and the results panel was text only. Visitors get the keyboard by
+minute 2, so the page has to explain itself without us.
+**What we did:** visual changes only, model, threshold and metrics untouched. Green theme
+(`.streamlit/config.toml`); an A–E strip like the one on packs that highlights the predicted grade
+(or the two candidates, with a dashed outline, when "not sure"); clickable demo products and
+example names instead of copying barcodes; confidence and official grade as cards; probability
+chart in grade colours with the 65% threshold drawn as a dashed line; results panel as metric
+cards and a progress-bar table by food group. Replaced the deprecated `use_container_width`.
+This breaks our 30 Nov code freeze; `main` (commit d54a2e6) stays the fallback until a teammate
+reviews and merges the PR.
+**Result:** smoke test passes; headless run of every path (demo product → A 97%, unknown barcode
+→ error message, "Café molido" → E 98%, "Bebida de avena" → not sure, C or B, 51%) with no
+exceptions or warnings. Look not yet checked on the demo laptop's screen.
