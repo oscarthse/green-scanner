@@ -315,3 +315,28 @@ C-grade "queso tierno" products; Leche entera → C-grade whole milks; Galletas 
 spelt María biscuits; Café molido → none (no better-graded ground coffee in our sample). Compare
 Leche entera vs Gazpacho → "Gazpacho is likely the lower-impact choice (A vs D)". A test feedback
 row saved correctly and was deleted. Before the filter, 1 of 3 cheese swaps was a tomato sauce.
+
+---
+
+## 2026-12-02 · Moved the demo from Streamlit to a browser app with camera scanning
+**Why:** our idea is a scanner a shopper uses at the shelf, but the Streamlit app needs our laptop
+running Python, cannot scan live (only `st.camera_input` photos plus an extra decoder), and phones
+refuse the camera on a plain `http://laptop-ip:8501` page. Deploying Streamlit over HTTPS would
+need the 157 MB model, above GitHub's 100 MB file limit.
+**What we did:** `web/` is a static site that runs our model in the browser.
+`scripts/export_web.py` exports the name → grade model (TF-IDF char n-grams + SGD) in full and
+pre-computes every barcode product with the app's own logic (full model when OFF has a category).
+`web/model.js` re-implements the scikit-learn pipeline in JavaScript. New: live camera scanning
+(ZXing, EAN/UPC), and barcodes outside our 12.6k sample are looked up live on Open Food Facts and
+graded from their name. Kept from the Streamlit version: "not sure" below 65%, A–E label,
+probability bars, greener swaps, compare, feedback form (now exports LOG.md rows), history,
+"How good is it?". The 718-class name → category model is too big for a phone, so only its 800
+largest weights per category are kept; it is used only for "closest category" and swaps on typed
+or live-looked-up names, never for the grade. The Streamlit app stays on `main` as the fallback.
+**Result:** `scripts/parity_test.mjs` on 2,000 product names: same top grade 2,000/2,000, largest
+probability difference 0.0000018, so the browser grades exactly like Python. Pruned category model
+agrees with the full one on 95.2% of names. Headless Chrome run of every path, no script errors:
+Queso Burgos → D 82%, Bebida de avena → not sure C/B 51%, Gazpacho barcode → A 97%, Nutella
+barcode (not in our sample, looked up live) → E 72%, official Green-Score E. Camera scanning not
+yet tested on a real device; phones need the site on HTTPS (Netlify), the laptop works on
+localhost.

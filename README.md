@@ -14,6 +14,17 @@ python scripts/smoke_test.py   # the exact demo path with one product; run befor
 streamlit run app.py      # barcode or product name → predicted grade
 ```
 
+## Web app (camera scanning, runs in the browser)
+
+```bash
+python scripts/export_web.py        # model + products → web/data/ (rerun after every retrain)
+node scripts/parity_test.mjs        # browser model must match Python exactly
+python -m http.server -d web 8000   # open http://localhost:8000 (camera works on localhost)
+```
+
+`web/` is a static site: deploy the folder to any HTTPS host (e.g. Netlify Drop) to scan with a phone.
+Phones only allow the camera on https:// pages.
+
 Hand-checked set (Benchmark, set b): `python scripts/handcheck.py pick` writes 30 candidates to
 `eval/handcheck_candidates.csv`; check them by hand, save as `eval/handcheck.csv`, freeze it, then
 `python scripts/handcheck.py score`.
