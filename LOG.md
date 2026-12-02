@@ -380,3 +380,19 @@ dictionary, held out): 13/20 → 18/20, confident 11 → 17 (Spanish: 15). The t
 "Oat flakes" ("flakes" was missing; added afterwards, so set 2 is no longer clean) and "Fresh eggs"
 (word-by-word translation gives "fresco huevos", not the plural "frescos"). Translation parity
 JS vs Python: 20/20 identical. Spanish names: unchanged.
+
+---
+
+## 2026-12-02 · Web app: "Why this grade?" and "In this category"
+**Why:** a grade alone asks visitors to trust a black box. They should see what drove it and how
+it compares with real official grades.
+**What we did:** (1) **Why this grade?** The name model is linear, so each grade's score is a sum
+over the name's character n-grams; each word gets the share of its own n-grams, and we show the
+grade it pushes toward most and how strongly (`explain()` in `web/model.js`). Shown for name-based
+predictions; products graded by the full model say so instead. (2) **In this category:** the
+official Green-Scores of all scored products in the predicted category, from our data
+(`web/data/cat_grades.json`, exported by `scripts/export_web.py`).
+**Result:** "Queso Burgos" → queso → D, burgos → D; category cheeses: 871 products, C 24%, D 61%,
+E 14%. "Chicken breast" (read as "pechuga de pollo") → pollo → E, pechuga → E; chickens: 67
+products, 94% E. "Bebida de avena sin azúcar" → bebida → B, azúcar → A, avena → C: the words
+disagree, matching the model's "not sure". Headless Chrome: no script errors.

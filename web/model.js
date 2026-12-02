@@ -76,6 +76,37 @@
     return cm.labels[best];
   }
 
+  // "Why this grade?": the model is linear, so each grade's score is a sum over n-grams.
+  // Each word gets the share of its own n-grams; we report the grade each word pushes
+  // toward most (its score minus the average over grades) and how strongly.
+  function explain(text, gm) {
+    const x = tfidf(text, gm);
+    const t = text.toLowerCase();
+    const full = new Map();
+    for (const g of charWbNgrams(t, gm.ngram_range[0], gm.ngram_range[1])) {
+      const j = gm.index.get(g);
+      if (j !== undefined) full.set(j, (full.get(j) || 0) + 1);
+    }
+    const words = [...new Set(t.replace(/\s\s+/g, " ").split(/\s+/).filter(w => w.length > 2))];
+    const K = gm.classes.length;
+    return words.map(w => {
+      const own = new Map();
+      for (const g of charWbNgrams(w, gm.ngram_range[0], gm.ngram_range[1])) {
+        const j = gm.index.get(g);
+        if (j !== undefined) own.set(j, (own.get(j) || 0) + 1);
+      }
+      const s = new Array(K).fill(0);
+      for (const [j, c] of own) {
+        const v = (x.get(j) || 0) * c / full.get(j);
+        for (let k = 0; k < K; k++) s[k] += v * gm.coef[k][j];
+      }
+      const mean = s.reduce((a, b) => a + b, 0) / K;
+      let best = 0;
+      for (let k = 1; k < K; k++) if (s[k] > s[best]) best = k;
+      return { word: w, grade: gm.classes[best], strength: s[best] - mean };
+    }).filter(e => e.strength > 0.05).sort((a, b) => b.strength - a.strength);
+  }
+
   // English -> Spanish food vocabulary (src/translate.py, same rules): longest phrase first,
   // then single words with a plural -> singular fallback; unknown words kept as typed
   function toSpanish(text, voc) {
@@ -104,5 +135,5 @@
     return out.join(" ");
   }
 
-  root.GS = { charWbNgrams, nameText, tfidf, predictGrade, predictCategory, toSpanish };
+  root.GS = { charWbNgrams, nameText, tfidf, predictGrade, predictCategory, toSpanish, explain };
 })(typeof globalThis !== "undefined" ? globalThis : this);

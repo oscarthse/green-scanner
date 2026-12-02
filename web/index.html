@@ -224,7 +224,7 @@ const GR = ["A","B","C","D","E"];
 const IMPACT = {A:"Low impact", B:"Fairly low impact", C:"Moderate impact", D:"High impact", E:"Very high impact"};
 const EX_NAMES = ["Gazpacho","Pan de molde","Queso Burgos","Café molido","Chicken breast","Smoked salmon","Bebida de avena"];
 const EX_CMP = [["Leche entera","Gazpacho"],["Queso Burgos","Pan de molde"],["Chorizo picante","Galletas maría"]];
-let gm, cm, products, swaps, meta, voc, T = 0.65, lastShown = "";
+let gm, cm, products, swaps, meta, voc, catGrades = {}, T = 0.65, lastShown = "";
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
@@ -267,7 +267,25 @@ function remember(entry, j){
   store.set("gs-history", h.slice(0, 100));
   $("f-prod").value = entry.name; lastShown = j.shown;
 }
-function showResult({kind, q, name, sub, p, official, cat, basis, readAs}){
+function whyCard(text, j){
+  if (!text) return `<div class="card"><h2>Why this grade?</h2><p class="small soft">This product has a category in Open Food Facts, so it was graded by the full model from its category, packaging, origin and labels, not from words in its name.</p></div>`;
+  const words = GS.explain(text, gm).slice(0, 6);
+  if (!words.length) return "";
+  const max = words[0].strength;
+  return `<div class="card"><div><h2>Why this grade?</h2><p class="small soft" style="margin-top:2px">Words in the name and the grade each one pushes toward. Longer bar, stronger push.</p></div><div class="bars">` +
+    words.map(w => `<div class="bar" style="grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 34px"><span style="overflow-wrap:anywhere">${esc(w.word)}</span><div class="track"><i class="g-${w.grade}" style="width:${Math.max(6, 100 * w.strength / max).toFixed(0)}%"></i></div><span class="tile g-${w.grade}" style="width:30px;height:26px;font-size:14px;border-radius:7px">${w.grade}</span></div>`).join("") +
+    `</div>${j.sure ? "" : `<p class="small soft">The words disagree, which is why the model is not sure.</p>`}</div>`;
+}
+function catCard(cat){
+  const c = catGrades[cat];
+  if (!c) return "";
+  const n = c.reduce((a, b) => a + b, 0);
+  if (!n) return "";
+  return `<div class="card"><div><h2>In this category</h2><p class="small soft" style="margin-top:2px">Official Green-Scores of the ${n.toLocaleString("en")} scored products in <b>${esc(cat)}</b> in our data.</p></div>
+    <div style="display:flex;height:28px;border-radius:8px;overflow:hidden" role="img" aria-label="${GR.map((g,k)=>g + " " + c[k]).join(", ")}">${GR.map((g,k) => c[k] ? `<div class="g-${g}" style="flex:${c[k]};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;min-width:${c[k]/n > .07 ? 18 : 3}px">${c[k]/n > .07 ? g : ""}</div>` : "").join("")}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:4px 12px">${GR.map((g,k) => `<span class="small"><b>${g}</b> ${c[k]} <span class="soft">(${Math.round(100*c[k]/n)}%)</span></span>`).join("")}</div></div>`;
+}
+function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why}){
   const j = judge(p);
   remember({kind, q, name, sub}, j);
   $("r-kind").textContent = kind === "name" ? "Typed name" : "Scan result";
@@ -275,13 +293,15 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs}){
   const hero = j.sure
     ? `<div class="hero"><div class="big g-${j.pred}">${j.pred}</div><div><span class="kicker">Predicted grade</span><p class="headline">${IMPACT[j.pred]}</p><span class="pill">✓ ${pct(j.conf)} confident</span></div></div>`
     : `<div class="hero"><div class="big g-q" style="font-size:58px">?</div><div><span class="kicker">Not sure</span><p class="headline">Probably ${j.pred} or ${j.second}</p><span class="pill warn">only ${pct(j.conf)} confident</span></div></div>`;
-  const why = j.sure ? "" : `<p class="info">Below 65% the model is wrong too often, so we name the two likely grades instead of guessing.</p>`;
+  const unsureNote = j.sure ? "" : `<p class="info">Below 65% the model is wrong too often, so we name the two likely grades instead of guessing.</p>`;
   const cta = j.sure
     ? `<button class="btn" type="button" id="again">${ICON_SCAN}Scan another product</button>`
     : `<div class="two"><button class="btn ghost" type="button" id="fullname">Add full name</button><button class="btn" type="button" id="again">Scan instead</button></div>`;
   $("r-body").innerHTML = `<p class="pname">${esc(name)}</p><p class="small soft" style="margin-top:4px">${esc(sub)}</p>
-    <div class="card">${hero}${strip(j)}${why}<p class="info">${info}</p></div>
+    <div class="card">${hero}${strip(j)}${unsureNote}<p class="info">${info}</p></div>
     <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ 65% cut-off</span></div>${bars(p)}</div>
+    ${whyCard(why, j)}
+    ${catCard(cat)}
     ${swapCard(cat, official || j.pred, name)}
     <div class="cta">${cta}<p class="foot">When we show a grade, it matches the official one ${meta ? pct(meta.metrics.confidence.accuracy_when_sure) : "84%"} of the time.</p></div>`;
   $("again").onclick = () => { go("scan"); setMode("code"); };
@@ -291,7 +311,7 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs}){
 function loading(title, text){ $("r-kind").textContent = "Scan result"; $("r-body").innerHTML = `<div class="card"><p class="headline" style="margin:0">${esc(title)}</p><p class="small soft">${esc(text)}</p></div><div class="cta"><button class="btn ghost" type="button" data-go="scan">Back</button></div>`; go("result"); }
 function byName(name){
   const es = GS.toSpanish(name, voc), text = GS.nameText(es, "");
-  showResult({kind: "name", q: name, name, sub: "Typed by you", p: GS.predictGrade(text, gm), cat: GS.predictCategory(text, gm, cm), basis: "the product name only", readAs: es !== name.toLowerCase().trim() ? es : ""});
+  showResult({kind: "name", q: name, name, sub: "Typed by you", p: GS.predictGrade(text, gm), cat: GS.predictCategory(text, gm, cm), basis: "the product name only", why: text, readAs: es !== name.toLowerCase().trim() ? es : ""});
 }
 const toGrade = g => { g = String(g || "").toLowerCase(); return g === "a-plus" ? "A" : g === "f" ? "E" : /^[a-e]$/.test(g) ? g.toUpperCase() : ""; };
 let lookup = 0;
@@ -301,6 +321,7 @@ async function byCode(raw){
   const r = products.get(code) || products.get("0" + code);
   if (r) {
     showResult({kind: "code", q: code, name: r[1], sub: `${r[2] || "No brand"} · barcode ${r[0]}`, p: r[4], official: r[3], cat: r[5],
+                why: r[6] === "name" ? GS.nameText(r[1], r[2]) : null,
                 basis: r[6] === "full" ? "its category, packaging, origin and labels" : "the product name (no category in Open Food Facts)"});
     return;
   }
@@ -314,7 +335,7 @@ async function byCode(raw){
     if (!name) { loading("Not found on Open Food Facts", "Use 'Type a name' instead: it works for any product."); return; }
     const es = GS.toSpanish(name, voc), text = GS.nameText(es, brand);
     showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: GS.predictGrade(text, gm),
-                official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: GS.predictCategory(text, gm, cm), basis: "its name on Open Food Facts (not in our sample)",
+                official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: GS.predictCategory(text, gm, cm), basis: "its name on Open Food Facts (not in our sample)", why: text,
                 readAs: es !== name.toLowerCase().trim() ? es : ""});
   } catch { if (mine === lookup) loading("Couldn't reach Open Food Facts", "No internet here? Use 'Type a name' instead."); }
 }
@@ -408,10 +429,10 @@ async function boot(){
   renderRecent();
   try {
     const get = f => fetch("data/" + f).then(r => { if (!r.ok) throw new Error(f); return r; });
-    const [g, c, ib, wb, pr, sw, me, vo] = await Promise.all([get("grade_model.json").then(r=>r.json()), get("cat_model.json").then(r=>r.json()), get("cat_idx.txt").then(r=>r.text()), get("cat_w.txt").then(r=>r.text()), get("products.json").then(r=>r.json()), get("swaps.json").then(r=>r.json()), get("meta.json").then(r=>r.json()), get("en_es.json").then(r=>r.json())]);
+    const [g, c, ib, wb, pr, sw, me, vo, cg] = await Promise.all([get("grade_model.json").then(r=>r.json()), get("cat_model.json").then(r=>r.json()), get("cat_idx.txt").then(r=>r.text()), get("cat_w.txt").then(r=>r.text()), get("products.json").then(r=>r.json()), get("swaps.json").then(r=>r.json()), get("meta.json").then(r=>r.json()), get("en_es.json").then(r=>r.json()), get("cat_grades.json").then(r=>r.json())]);
     const bytes = b64 => Uint8Array.from(atob(b64.trim()), ch => ch.charCodeAt(0)).buffer;
     gm = g; cm = c; cm.idx = new Uint16Array(bytes(ib)); cm.w = new Float32Array(bytes(wb)); T = gm.threshold;
-    products = new Map(pr.map(r => [r[0], r])); swaps = sw; meta = me; voc = vo;
+    products = new Map(pr.map(r => [r[0], r])); swaps = sw; meta = me; voc = vo; catGrades = cg;
   } catch {
     $("cam-status").textContent = "The model did not load. Open this page through a web server (python -m http.server -d web 8000).";
     return;

@@ -105,6 +105,18 @@ def export_swaps(df: pd.DataFrame) -> None:
     json.dump(swaps, (OUT / "swaps.json").open("w", encoding="utf-8"), ensure_ascii=False)
 
 
+def export_cat_grades(bundle, products: pd.DataFrame) -> None:
+    """Per category: how many scored products in our data have each official grade A–E."""
+    labels = {c.split(":", 1)[-1] for c in bundle["name_to_category"].clf.steps[1][1].classes_}
+    g = products[products["grade"].notna()][["grade", "categories_tags"]].explode("categories_tags")
+    g = g.dropna(subset=["categories_tags"])
+    g["cat"] = g["categories_tags"].str.split(":", n=1).str[-1]
+    g = g[g["cat"].isin(labels)]
+    counts = g.groupby(["cat", "grade"]).size().unstack(fill_value=0).reindex(columns=list("ABCDE"), fill_value=0)
+    json.dump({c: [int(v) for v in row] for c, row in counts.iterrows()},
+              (OUT / "cat_grades.json").open("w", encoding="utf-8"), ensure_ascii=False)
+
+
 def export_meta(products: pd.DataFrame) -> None:
     metrics = json.loads((ROOT / "reports" / "metrics.json").read_text())
     groups = pd.read_csv(ROOT / "reports" / "error_by_group.csv")
@@ -147,6 +159,7 @@ def main() -> None:
     export_category_model(bundle)
     export_products(bundle, products)
     export_meta(products)
+    export_cat_grades(bundle, products)
     export_parity_sample(bundle, products)
     export_vocab()
     for f in sorted(OUT.iterdir()):
