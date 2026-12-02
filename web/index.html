@@ -6,9 +6,14 @@
 <meta name="theme-color" content="#f5f8f3">
 <meta name="description" content="Predicts an A–E environmental grade for food sold in Spain that has no Green-Score.">
 <title>Green Scanner</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(vendor/fonts/inter-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(vendor/fonts/inter-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(vendor/fonts/inter-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:Inter;font-weight:700;font-display:swap;src:url(vendor/fonts/inter-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(vendor/fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:600;font-display:swap;src:url(vendor/fonts/space-grotesk-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(vendor/fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
 /* VOICE everyday shopper app, shown at an expo stand
    IDEA the A–E label on a food pack, filled in for products that have none (matches the team's mockup)
    PICTURE the live camera viewfinder, then the big grade tile and A–E strip
@@ -119,10 +124,18 @@ th{color:var(--soft);font-weight:600}
 .mini>div{background:var(--bg);border-radius:16px;padding:12px;display:grid;gap:8px}
 .mini .strip{height:40px}.mini .strip div{height:28px;font-size:13px;border-radius:7px}.mini .strip .on{height:40px;font-size:18px;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}.mini .strip .maybe{height:34px;font-size:15px}
 a{color:var(--leaf)}
+.tour{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;text-align:center;font-size:14px;font-weight:600;padding:10px 16px}
+.tour[hidden]{display:none}
+.camtools{display:flex;gap:8px;margin-top:8px}
+.camtools[hidden]{display:none}
+select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);flex:1}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.toggle input{width:22px;height:22px;accent-color:var(--leaf)}
 </style>
 </head>
 <body>
 <div class="app">
+<div class="tour" id="tour" hidden>Demo tour · tap anywhere to try it yourself</div>
 
 <!-- 1 · Scan -->
 <section class="view" id="v-scan" aria-label="Scan">
@@ -145,6 +158,7 @@ a{color:var(--leaf)}
       <span class="sweep" aria-hidden="true"></span>
       <span class="finder-msg" id="finder-msg">Tap to start the camera</span>
     </button>
+    <div class="camtools" id="camtools" hidden><select id="cam-pick" aria-label="Camera"></select><button class="btn ghost" type="button" id="torch" hidden style="min-height:44px">Torch</button></div>
     <form class="field" id="f-code"><input id="q-code" inputmode="numeric" autocomplete="off" placeholder="Or type the barcode" aria-label="Barcode"><button class="go" type="submit">Go</button></form>
     <p class="status" id="cam-status"></p>
     <div class="chips" id="ex-code" aria-label="Demo products"></div>
@@ -196,6 +210,11 @@ a{color:var(--leaf)}
   <p class="small soft" id="c-text" style="margin-top:12px"></p>
   <div class="card"><h2>Where to trust it least</h2><div class="bars" id="groups"></div></div>
   <div class="card"><h2>Not real yet</h2><p class="small soft">Calibrated confidence and a test on truly unscored products. The data is a 12,651-product sample balanced across grades (about 2,000 each), not the full Open Food Facts export. Fresh, loose produce is rare in it because it usually has no barcode.</p></div>
+  <div class="card">
+    <h2>Stand settings</h2>
+    <label class="toggle" for="set-tour"><span>Idle demo tour<br><span class="small soft" style="font-weight:400">After 45 s without a touch, the app shows example products on its own. Tours are not saved to history.</span></span><input type="checkbox" id="set-tour"></label>
+    <p class="small soft">A handheld USB barcode scanner works anywhere in the app: just scan.</p>
+  </div>
   <div class="card">
     <h2>Visitor feedback</h2>
     <form id="fb">
@@ -271,7 +290,9 @@ function swapCard(cat, ref, name){
     (list.length ? list.map(s => `<div class="swap"><span class="tile g-${s[2]}">${s[2]}</span><span class="small"><b style="font-size:15px">${esc(s[0])}</b>${s[1] ? `<br><span class="soft">${esc(s[1])}</span>` : ""}</span></div>`).join("")
                  : `<p class="small soft">None in our sample: already among the best graded in its category, or nothing better is listed.</p>`) + `</div>`;
 }
+let touring = false;
 function remember(entry, j){
+  if (touring) return;
   const h = store.get("gs-history").filter(x => !(x.kind === entry.kind && x.q === entry.q));
   h.unshift({...entry, shown: j.shown, pred: j.pred, second: j.second, sure: j.sure, conf: Math.round(j.conf*100), time: new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})});
   store.set("gs-history", h.slice(0, 100));
@@ -404,7 +425,7 @@ $("f-name").onsubmit = e => { e.preventDefault(); const v = $("q-name").value.tr
 
 // ---------- camera (ZXing). Browsers allow the camera only on https:// or localhost ----------
 let reader = null, scanning = false;
-function stopScan(){ scanning = false; try { reader && reader.reset(); } catch {} $("finder").classList.remove("live"); $("cam-video").hidden = true; }
+function stopScan(){ scanning = false; try { reader && reader.reset(); } catch {} $("finder").classList.remove("live"); $("cam-video").hidden = true; $("torch").hidden = true; $("torch").textContent = "Torch"; }
 async function startScan(){
   const st = $("cam-status"); st.textContent = "";
   if (scanning) { stopScan(); return; }
@@ -416,15 +437,35 @@ async function startScan(){
     reader = new ZXing.BrowserMultiFormatReader(hints);
   }
   scanning = true; $("finder").classList.add("live"); $("cam-video").hidden = false; st.textContent = "Point the camera at the barcode · tap the camera to stop";
+  const pick = $("cam-pick").value;
   try {
-    await reader.decodeFromConstraints({video: {facingMode: "environment"}}, $("cam-video"), res => {
+    await reader.decodeFromConstraints({video: pick ? {deviceId: {exact: pick}} : {facingMode: "environment"}}, $("cam-video"), res => {
       if (!res || !scanning) return;
       const code = res.getText(); stopScan();
       if (navigator.vibrate) navigator.vibrate(60);
       st.textContent = "Scanned " + code; $("q-code").value = code; byCode(code);
     });
+    camExtras();
   } catch { stopScan(); st.textContent = "Camera blocked or not available: allow camera access, or type the barcode."; }
 }
+// After the camera starts: offer a camera choice (laptop webcam, USB camera, phone front/back) and a torch
+async function camExtras(){
+  try {
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "videoinput");
+    const sel = $("cam-pick"), cur = sel.value;
+    if (cams.length > 1) {
+      sel.innerHTML = cams.map((c, i) => `<option value="${esc(c.deviceId)}">${esc(c.label || "Camera " + (i + 1))}</option>`).join("");
+      const track = $("cam-video").srcObject && $("cam-video").srcObject.getVideoTracks()[0];
+      sel.value = cur || (track && track.getSettings().deviceId) || cams[0].deviceId;
+      $("camtools").hidden = false;
+    }
+    const track = $("cam-video").srcObject && $("cam-video").srcObject.getVideoTracks()[0];
+    const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+    $("torch").hidden = !caps.torch;
+    if (caps.torch) { $("camtools").hidden = false; let on = false; $("torch").onclick = async () => { on = !on; try { await track.applyConstraints({advanced: [{torch: on}]}); $("torch").textContent = on ? "Torch off" : "Torch"; } catch {} }; }
+  } catch {}
+}
+$("cam-pick").onchange = () => { if (scanning) { stopScan(); startScan(); } };
 $("finder").onclick = startScan;
 $("bars-art").innerHTML = [4,2,6,2,3,7,2,4,2,6,3,2,5,2,4,7,2,3].map(w => `<i style="width:${w}px"></i>`).join("");
 
@@ -479,6 +520,32 @@ function renderMeta(){
   $("groups").innerHTML = meta.groups.map(g=>`<div class="bar" style="grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 42px"><span class="small">${esc(g.group)}</span><div class="track"><i style="width:${g.accuracy*100}%;background:var(--leaf)"></i></div><span class="num">${pct(g.accuracy)}</span></div>`).join("");
 }
 
+
+// ---------- handheld USB barcode scanner: fast digits + Enter, anywhere outside a text field ----------
+let kbuf = "", klast = 0;
+document.addEventListener("keydown", e => {
+  const tag = (e.target.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return;
+  const now = Date.now();
+  if (now - klast > 80) kbuf = "";
+  klast = now;
+  if (/^\d$/.test(e.key)) { kbuf += e.key; return; }
+  if (e.key === "Enter" && kbuf.length >= 8 && gm) { const code = kbuf; kbuf = ""; e.preventDefault(); $("q-code").value = code; byCode(code); }
+});
+
+// ---------- idle demo tour for the stand ----------
+const TOUR = [() => byCode("8436556380419"), () => byName("Chicken breast"), () => byName("Bebida de avena"), () => byName("Queso Burgos"), () => byName("Café molido")];
+let idleTimer = null, tourTimer = null, tourStep = 0;
+const tourOn = () => { try { return localStorage.getItem("gs-tour") === "1"; } catch { return false; } };
+function stopTour(){ if (!touring) return; touring = false; clearInterval(tourTimer); $("tour").hidden = true; go("scan"); }
+function stepTour(){ TOUR[tourStep++ % TOUR.length](); window.scrollTo(0, 0); }
+function startTour(){ if (touring || !gm || scanning) return; touring = true; $("tour").hidden = false; tourStep = 0; stepTour(); tourTimer = setInterval(stepTour, 7000); }
+function armIdle(){ clearTimeout(idleTimer); if (tourOn()) idleTimer = setTimeout(startTour, 45000); }
+for (const ev of ["pointerdown", "keydown", "touchstart"]) document.addEventListener(ev, () => { if (touring) stopTour(); armIdle(); }, {capture: true});
+$("set-tour").checked = tourOn();
+$("set-tour").onchange = () => { try { localStorage.setItem("gs-tour", $("set-tour").checked ? "1" : "0"); } catch {} armIdle(); };
+window.__startTour = startTour;
+
 // ---------- boot ----------
 const chip = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; return b; };
 async function boot(){
@@ -496,7 +563,7 @@ async function boot(){
   for (const d of meta.demo) $("ex-code").appendChild(chip(d.product_name, () => { $("q-code").value = d.code; byCode(d.code); }));
   for (const n of EX_NAMES) $("ex-name").appendChild(chip(n, () => { $("q-name").value = n; byName(n); }));
   for (const [a,b] of EX_CMP) $("ex-cmp").appendChild(chip(a + " vs " + b, () => { $("q-a").value = a; $("q-b").value = b; compare(a, b); }));
-  renderMeta(); renderFeedback(); renderCount();
+  renderMeta(); renderFeedback(); renderCount(); armIdle();
 }
 boot();
 }

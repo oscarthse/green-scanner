@@ -413,3 +413,21 @@ barcode (A) → basket C, score 2.3; with 2 swaps (queso tierno C, contramuslos 
 Compare-by-scanning Leche entera vs the Gazpacho barcode → "Gazpacho is likely the lower-impact
 choice (A vs D)". Removing an item updates the count. First version said "no swap would lower the
 grade" when swaps lowered the score but not the rounded letter; fixed to show the score.
+
+---
+
+## 2026-12-02 · Web app: offline fonts, idle demo tour, camera choice, torch, USB scanner
+**Why:** the demo runs on our laptop at a stand: the Wi-Fi may drop, the stand is sometimes
+empty, the laptop webcam is not always the best camera, and a handheld barcode scanner is faster
+than a webcam.
+**What we did:** fonts (Inter, Space Grotesk, both SIL Open Font License) stored in
+`web/vendor/fonts/`, so everything except the live Open Food Facts lookup works offline. "Stand
+settings" in "How good?" turns on an idle demo tour: after 45 s without a touch the app cycles
+through five example products every 7 s with a "tap anywhere" banner; any touch stops it, and
+tour views are not saved to history. Once the camera starts, a picker lists every camera (laptop,
+USB, phone front/back) and a Torch button appears when the camera supports it. A handheld USB
+scanner (types digits quickly, then Enter) works anywhere outside a text field.
+**Result:** headless Chrome, no script errors: fonts load from local files (no Google request);
+simulated scanner keystrokes for 8436556380419 open Gazpacho A 97%; the tour shows Gazpacho, then
+Chicken breast after 7 s, stops on a tap, and history stays at 1 entry. Camera picker and torch
+need a real camera: still to test on the demo laptop.
