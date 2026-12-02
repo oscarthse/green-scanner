@@ -396,3 +396,20 @@ official Green-Scores of all scored products in the predicted category, from our
 E 14%. "Chicken breast" (read as "pechuga de pollo") → pollo → E, pechuga → E; chickens: 67
 products, 94% E. "Bebida de avena sin azúcar" → bebida → B, azúcar → A, avena → C: the words
 disagree, matching the model's "not sure". Headless Chrome: no script errors.
+
+---
+
+## 2026-12-02 · Web app: basket and compare-by-scanning
+**Why:** shoppers choose between products and buy several at once; one grade at a time does not
+answer "which should I take?" or "how green is my trip?".
+**What we did:** every result has "Add to basket" and "Compare with…". The new Basket tab shows a
+basket grade (average of the items, official grade when known, else predicted; A = 0 … E = 4,
+rounded), the A–E breakdown, the best greener swap per item, and the score if all swaps were
+taken. "Compare with…" keeps the current product, you scan, tap or type a second one (barcodes
+included), and both are shown side by side; a winner is named only when neither is "not sure".
+The name-only compare in History uses the same rule.
+**Result:** headless Chrome, no script errors: Queso Burgos (D) + Chicken breast (E) + Gazpacho
+barcode (A) → basket C, score 2.3; with 2 swaps (queso tierno C, contramuslos D) → 1.7, still C.
+Compare-by-scanning Leche entera vs the Gazpacho barcode → "Gazpacho is likely the lower-impact
+choice (A vs D)". Removing an item updates the count. First version said "no swap would lower the
+grade" when swaps lowered the score but not the rounded letter; fixed to show the score.

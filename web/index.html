@@ -67,7 +67,7 @@ input{width:100%;font:16px Inter,sans-serif;padding:12px 14px;border:1.5px solid
 .g-A{background:var(--gA);color:#fff}.g-B{background:var(--gB);color:var(--ink)}.g-C{background:var(--gC);color:var(--ink)}.g-D{background:var(--gD);color:var(--ink)}.g-E{background:var(--gE);color:#fff}
 .g-q{background:var(--tint);color:var(--soft);outline:2px dashed #8a978f;outline-offset:-2px}
 .empty{font-size:14px;color:var(--soft);padding:14px;border:1px dashed var(--line);border-radius:16px}
-nav.tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 14px);background:var(--card);border-top:1px solid var(--line)}
+nav.tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 14px);background:var(--card);border-top:1px solid var(--line)}
 nav.tabs[hidden]{display:none}
 nav.tabs button{height:54px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;color:var(--soft)}
 nav.tabs button[aria-current=page]{color:var(--leaf);font-weight:700}
@@ -166,6 +166,13 @@ a{color:var(--leaf)}
   <div id="r-body"></div>
 </section>
 
+<!-- Basket -->
+<section class="view" id="v-basket" aria-label="Basket" hidden>
+  <h1>Basket</h1>
+  <p class="lede">Add products from their result screen to see the grade of a whole shopping trip.</p>
+  <div id="basket" style="margin-top:14px"></div>
+</section>
+
 <!-- History + compare -->
 <section class="view" id="v-history" aria-label="History" hidden>
   <h1>History</h1>
@@ -175,6 +182,7 @@ a{color:var(--leaf)}
     <h2>Compare two products</h2>
     <form id="f-cmp" style="gap:8px"><div class="two"><input id="q-a" autocomplete="off" placeholder="Leche entera" aria-label="First product"><input id="q-b" autocomplete="off" placeholder="Gazpacho" aria-label="Second product"></div><button class="btn" type="submit">Compare</button></form>
     <div class="chips" id="ex-cmp"></div>
+    <p class="small soft">Tip: on any result, tap “Compare with…” and scan a second product.</p>
     <div id="cmp-out"></div>
   </div>
   <button class="btn ghost" type="button" id="clear-hist" style="margin-top:14px">Clear history</button>
@@ -208,8 +216,9 @@ a{color:var(--leaf)}
 
 <nav class="tabs" id="tabs" aria-label="Main">
   <button type="button" data-go="scan" aria-current="page"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>Scan</button>
+  <button type="button" data-go="basket"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-2 13H5L3 6Z"/><path d="M8 6a4 4 0 0 1 8 0"/></svg><span>Basket<span id="bcount" style="font-weight:700"></span></span></button>
   <button type="button" data-go="history"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>History</button>
-  <button type="button" data-go="about"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>How good is it?</button>
+  <button type="button" data-go="about"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>How good?</button>
 </nav>
 </div>
 
@@ -234,12 +243,13 @@ const CHEVRON = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 
 
 // ---------- navigation ----------
 function go(view){
-  for (const v of ["scan","result","history","about"]) $("v-" + v).hidden = v !== view;
+  for (const v of ["scan","result","basket","history","about"]) $("v-" + v).hidden = v !== view;
   $("tabs").hidden = view === "result";
   for (const b of $("tabs").children) { if (b.dataset.go === view) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); }
   if (view !== "scan") stopScan();
   if (view === "scan") renderRecent();
   if (view === "history") renderHistory();
+  if (view === "basket") renderBasket();
   window.scrollTo(0, 0);
 }
 document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
@@ -285,9 +295,13 @@ function catCard(cat){
     <div style="display:flex;height:28px;border-radius:8px;overflow:hidden" role="img" aria-label="${GR.map((g,k)=>g + " " + c[k]).join(", ")}">${GR.map((g,k) => c[k] ? `<div class="g-${g}" style="flex:${c[k]};display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;min-width:${c[k]/n > .07 ? 18 : 3}px">${c[k]/n > .07 ? g : ""}</div>` : "").join("")}</div>
     <div style="display:flex;flex-wrap:wrap;gap:4px 12px">${GR.map((g,k) => `<span class="small"><b>${g}</b> ${c[k]} <span class="soft">(${Math.round(100*c[k]/n)}%)</span></span>`).join("")}</div></div>`;
 }
+let current = null, pendingCompare = null;
 function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why}){
   const j = judge(p);
   remember({kind, q, name, sub}, j);
+  current = {key: kind + ":" + q, kind, q, name, sub, p, official: official || "", cat, j};
+  if (pendingCompare && pendingCompare.key !== current.key) { const a = pendingCompare; pendingCompare = null; showCompare(a, current); return; }
+  pendingCompare = null;
   $("r-kind").textContent = kind === "name" ? "Typed name" : "Scan result";
   const info = `${official ? `Official Green-Score: <b>${esc(official)}</b>.` : "No official Green-Score on this pack yet."} Predicted from ${esc(basis)}; closest category: <b>${esc(cat)}</b>.${readAs ? ` Read as: <b>${esc(readAs)}</b> (English words translated to Spanish).` : ""}`;
   const hero = j.sure
@@ -297,15 +311,61 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why}){
   const cta = j.sure
     ? `<button class="btn" type="button" id="again">${ICON_SCAN}Scan another product</button>`
     : `<div class="two"><button class="btn ghost" type="button" id="fullname">Add full name</button><button class="btn" type="button" id="again">Scan instead</button></div>`;
+  const inBasket = store.get("gs-basket").some(b => b.key === current.key);
+  const tools = `<div class="two"><button class="btn ghost" type="button" id="to-basket">${inBasket ? "✓ In basket" : "+ Add to basket"}</button><button class="btn ghost" type="button" id="cmp-with">Compare with…</button></div>`;
   $("r-body").innerHTML = `<p class="pname">${esc(name)}</p><p class="small soft" style="margin-top:4px">${esc(sub)}</p>
     <div class="card">${hero}${strip(j)}${unsureNote}<p class="info">${info}</p></div>
     <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ 65% cut-off</span></div>${bars(p)}</div>
     ${whyCard(why, j)}
     ${catCard(cat)}
     ${swapCard(cat, official || j.pred, name)}
-    <div class="cta">${cta}<p class="foot">When we show a grade, it matches the official one ${meta ? pct(meta.metrics.confidence.accuracy_when_sure) : "84%"} of the time.</p></div>`;
+    <div class="cta">${tools}${cta}<p class="foot">When we show a grade, it matches the official one ${meta ? pct(meta.metrics.confidence.accuracy_when_sure) : "84%"} of the time.</p></div>`;
   $("again").onclick = () => { go("scan"); setMode("code"); };
+  $("to-basket").onclick = () => { toggleBasket(current); $("to-basket").textContent = store.get("gs-basket").some(b => b.key === current.key) ? "✓ In basket" : "+ Add to basket"; };
+  $("cmp-with").onclick = () => { pendingCompare = current; go("scan"); $("cam-status").textContent = `Comparing with ${current.name}: scan, tap or type the second product.`; };
   if ($("fullname")) $("fullname").onclick = () => { go("scan"); setMode("name"); $("q-name").value = kind === "name" ? name : ""; $("q-name").focus(); };
+  go("result");
+}
+function gradeOf(b){ return b.official || b.pred; }
+function toggleBasket(c){
+  let bk = store.get("gs-basket");
+  if (bk.some(b => b.key === c.key)) bk = bk.filter(b => b.key !== c.key);
+  else bk.push({key: c.key, kind: c.kind, q: c.q, name: c.name, pred: c.j.pred, sure: c.j.sure, official: c.official, cat: c.cat});
+  store.set("gs-basket", bk); renderCount();
+}
+function renderCount(){ const n = store.get("gs-basket").length; $("bcount").textContent = n ? " (" + n + ")" : ""; }
+function bestSwap(b){ return (swaps[b.cat] || []).find(x => x[2] < gradeOf(b) && x[0].toLowerCase() !== b.name.toLowerCase()) || null; }
+function avgGrade(list){ return GR[Math.round(list.reduce((a, g) => a + GR.indexOf(g), 0) / list.length)]; }
+function renderBasket(){
+  const bk = store.get("gs-basket");
+  if (!bk.length) { $("basket").innerHTML = `<p class="empty">Your basket is empty. Open any result and tap “Add to basket”.</p>`; return; }
+  const grades = bk.map(gradeOf), avg = avgGrade(grades);
+  const sw = bk.map(b => { const s = bestSwap(b); return s ? s[2] : gradeOf(b); }), avg2 = avgGrade(sw);
+  const score = l => l.reduce((a, g) => a + GR.indexOf(g), 0) / l.length, s1 = score(grades), s2 = score(sw), nSw = bk.filter(bestSwap).length;
+  const counts = GR.map(g => grades.filter(x => x === g).length);
+  const unsure = bk.some(b => !b.sure && !b.official);
+  $("basket").innerHTML = `<div class="card"><div class="hero"><div class="big g-${avg}">${avg}</div><div><span class="kicker">Basket grade</span><p class="headline">${IMPACT[avg]}</p><span class="small soft">Average of ${bk.length} product${bk.length > 1 ? "s" : ""}${unsure ? ", some not sure" : ""}</span></div></div>
+    <div style="display:flex;height:22px;border-radius:7px;overflow:hidden">${GR.map((g,k) => counts[k] ? `<div class="g-${g}" style="flex:${counts[k]};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${g}×${counts[k]}</div>` : "").join("")}</div>
+    <p class="info">Score ${s1.toFixed(1)} on a 0 (all A) to 4 (all E) scale. ${nSw ? `With the ${nSw} swap${nSw > 1 ? "s" : ""} below it drops to <b>${s2.toFixed(1)}</b>${avg2 < avg ? `, a <b>${avg2}</b> basket` : ""}.` : "No better-graded swap in our data for these products."}</p></div>
+    <div class="list" style="margin-top:14px">${bk.map((b, i) => { const s = bestSwap(b), g = gradeOf(b), shown = b.sure || b.official; return `<div class="row" style="align-items:flex-start"><span class="tile ${shown ? "g-" + g : "g-q"}">${shown ? g : "?"}</span><span class="t"><b>${esc(b.name)}</b><span>${b.official ? "Official grade" : b.sure ? "Predicted" : "Not sure, probably " + b.pred}</span>${s ? `<span style="color:var(--leaf);font-weight:600">Swap → ${esc(s[0])} (${s[2]})</span>` : ""}</span><button class="icon" type="button" data-rm="${i}" aria-label="Remove ${esc(b.name)}" style="width:36px;height:36px">×</button></div>`; }).join("")}</div>
+    <button class="btn ghost" type="button" id="clear-basket" style="margin-top:14px;width:100%">Empty basket</button>`;
+  for (const b of $("basket").querySelectorAll("[data-rm]")) b.onclick = () => { const k = store.get("gs-basket"); k.splice(+b.dataset.rm, 1); store.set("gs-basket", k); renderCount(); renderBasket(); };
+  $("clear-basket").onclick = () => { store.set("gs-basket", []); renderCount(); renderBasket(); };
+}
+function verdict(A, B){
+  const ga = A.official || (A.j.sure ? A.j.pred : ""), gb = B.official || (B.j.sure ? B.j.pred : "");
+  if (!ga || !gb) return `At least one is “not sure”, so we don't pick a winner.`;
+  if (ga === gb) return `Same grade (${ga}): no clear environmental difference.`;
+  const [w, gw, gl] = ga < gb ? [A, ga, gb] : [B, gb, ga];
+  return `<b>${esc(w.name)}</b> is likely the lower-impact choice (${gw} vs ${gl}).`;
+}
+function showCompare(A, B){
+  $("r-kind").textContent = "Compare";
+  const card = x => `<div><b style="overflow-wrap:anywhere">${esc(x.name)}</b>${strip(x.j)}<span class="small ${x.j.sure ? "" : "soft"}">${x.j.sure ? `Grade ${x.j.pred}, ${pct(x.j.conf)}` : `Not sure: ${x.j.pred} or ${x.j.second}, ${pct(x.j.conf)}`}</span>${x.official ? `<span class="small">Official: <b>${x.official}</b></span>` : ""}</div>`;
+  $("r-body").innerHTML = `<p class="pname">Which is greener?</p><div class="card"><div class="mini">${card(A)}${card(B)}</div><p class="info">${verdict(A, B)}</p></div>
+    <div class="cta"><div class="two"><button class="btn ghost" type="button" id="c-a">Open first</button><button class="btn ghost" type="button" id="c-b">Open second</button></div><button class="btn" type="button" data-go="scan">${ICON_SCAN}Scan another product</button></div>`;
+  const reopen = x => x.kind === "code" ? byCode(x.q) : byName(x.q);
+  $("c-a").onclick = () => reopen(A); $("c-b").onclick = () => reopen(B);
   go("result");
 }
 function loading(title, text){ $("r-kind").textContent = "Scan result"; $("r-body").innerHTML = `<div class="card"><p class="headline" style="margin:0">${esc(title)}</p><p class="small soft">${esc(text)}</p></div><div class="cta"><button class="btn ghost" type="button" data-go="scan">Back</button></div>`; go("result"); }
@@ -375,12 +435,8 @@ function renderRecent(){ const h = store.get("gs-history").slice(0,3); $("recent
 function renderHistory(){ const h = store.get("gs-history"); $("hist").innerHTML = h.length ? h.map(rowHTML).join("") : `<p class="empty">Nothing tried on this device yet.</p>`; bindRows($("hist")); }
 $("clear-hist").onclick = () => { store.set("gs-history", []); renderHistory(); };
 function compare(a, b){
-  const run = n => ({n, j: judge(GS.predictGrade(GS.nameText(GS.toSpanish(n, voc), ""), gm))});
-  const A = run(a), B = run(b);
-  let call;
-  if (!A.j.sure || !B.j.sure) call = `At least one is "not sure", so we don't pick a winner.`;
-  else if (A.j.pred === B.j.pred) call = `Same predicted grade (${A.j.pred}): no clear environmental difference.`;
-  else { const w = A.j.pred < B.j.pred ? A : B, l = w === A ? B : A; call = `<b>${esc(w.n)}</b> is likely the lower-impact choice (${w.j.pred} vs ${l.j.pred}).`; }
+  const run = n => ({n, name: n, official: "", j: judge(GS.predictGrade(GS.nameText(GS.toSpanish(n, voc), ""), gm))});
+  const A = run(a), B = run(b), call = verdict(A, B);
   $("cmp-out").innerHTML = `<div class="mini">` + [A,B].map(x => `<div><b style="overflow-wrap:anywhere">${esc(x.n)}</b>${strip(x.j)}<span class="small ${x.j.sure ? "" : "soft"}">${x.j.sure ? `Grade ${x.j.pred}, ${pct(x.j.conf)}` : `Not sure: ${x.j.pred} or ${x.j.second}, ${pct(x.j.conf)}`}</span></div>`).join("") + `</div><p class="info" style="margin-top:10px">${call}</p>`;
 }
 $("f-cmp").onsubmit = e => { e.preventDefault(); const a = $("q-a").value.trim(), b = $("q-b").value.trim(); if (a && b) compare(a, b); };
@@ -440,7 +496,7 @@ async function boot(){
   for (const d of meta.demo) $("ex-code").appendChild(chip(d.product_name, () => { $("q-code").value = d.code; byCode(d.code); }));
   for (const n of EX_NAMES) $("ex-name").appendChild(chip(n, () => { $("q-name").value = n; byName(n); }));
   for (const [a,b] of EX_CMP) $("ex-cmp").appendChild(chip(a + " vs " + b, () => { $("q-a").value = a; $("q-b").value = b; compare(a, b); }));
-  renderMeta(); renderFeedback();
+  renderMeta(); renderFeedback(); renderCount();
 }
 boot();
 }
