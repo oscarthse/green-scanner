@@ -203,6 +203,76 @@ openly that drinks and ready meals are where it should not be trusted.
   ingredients analysis (vegan, palm oil) and ingredient counts are finally in the data.
 - These are balanced-class figures; on the natural distribution the numbers would differ.
 
-**Real / Stub / Faked changes:** confidence score Stub → Real (thresholded, still not
-calibrated); error analysis Faked → Real; test on real unscored products stays Faked until
-`eval/handcheck.csv` exists.
+**Known limitation found while testing:** fresh, loose produce is under-represented, because
+loose items usually have no barcode and so are rarely in Open Food Facts. Typing "naranja"
+returns "not sure · probably C or D" with orange juice as the closest category: the model leans
+toward packaged products. One-word names are ambiguous; full names as printed on the pack work
+better.
+
+**Real / Stub / Faked changes:** ingredients analysis (vegan, palm oil, ingredient count) Faked →
+Real, now in the data; confidence score Stub → Real (thresholded, still not calibrated); error
+analysis Faked → Real; test on real unscored products stays Faked until `eval/handcheck.csv`
+exists.
+
+**Process:** PR #1 was merged by Nadim on 29 Nov without a review, because of the 2 Dec deadline.
+The team was asked to review it after the merge.
+
+---
+
+## 2026-12-02 · Session 3 work, written before the expo
+
+Session 3 (11 Nov) was cancelled because of the strike; its slides ask for these outputs.
+We wrote them on the day of the expo, so they record where we actually are, not a plan we
+followed from 11 Nov.
+
+### Press release (also our demo and video script)
+
+**Shoppers in Spain can now see an environmental grade for food that never had one.**
+Most Spanish products in Open Food Facts have no Green-Score, and 87% of those have no category
+either, so shoppers have nothing to compare. Green Scanner takes a barcode or a product name as
+it reads on the pack and predicts an A–E grade. When it is not confident enough, it says
+"not sure" and names the two most likely grades instead of guessing.
+
+- **Data:** 12.6k Spanish products from the Open Food Facts search API, about 2,000 per grade.
+- **Model:** right grade for 2 in 3 products without a category, within one grade for
+  nearly 9 in 10. Guessing gets 19%, a keyword rule 22%.
+- **Not real yet:** a test on truly unscored products (hand-checked set) and calibrated
+  confidence.
+- **Quote:** to be replaced by a real line from a visitor at the expo.
+
+### Pre-mortem: top 3 risks for the expo
+
+| Risk | Likelihood | Impact | Fallback | Decision rule |
+|---|---|---|---|---|
+| App will not start on the demo laptop | Medium | High | Second laptop; screenshots | Smoke test must pass on the presenting laptop the morning of the expo |
+| A visitor's barcode is not in our 13k sample | High | Medium | "Type a product name" tab | Always offer the name tab when a barcode is missing |
+| A live prediction is wrong or "not sure" | High | Medium | Say up front that drinks and ready meals are weakest | Present "not sure" as a feature; never hide a wrong grade |
+
+### Milestones: plan vs what happened
+
+| Milestone | Planned | Status on 2 Dec |
+|---|---|---|
+| Keyword-rule baseline | 29 Nov | Done (22.4%) |
+| "Not sure" threshold, error analysis, demo list | 30 Nov | Done |
+| Hand-checked set (30 products) | 30 Nov | **Not done**: tooling ready, no rows checked. Stays Faked |
+| Code freeze | 30 Nov | Held: no feature changes since 29 Nov |
+| Smoke test swap with someone outside the team | 1 Dec | Not done |
+| Rehearsal | 1 Dec | To do before the session |
+
+### Team rules
+
+| Topic | Our rule |
+|---|---|
+| Branches | Work on a branch, merge to `main` through a pull request |
+| Review | Another member reviews before merging. Broken once (PR #1), logged above |
+| Integration | `main` must always run end to end |
+| Testing | `python scripts/smoke_test.py` passes before any merge and before every demo |
+
+### Expo feedback log (filled in during Session 4)
+
+| Team | Product tried | Grade shown, looked right? | Where they got stuck | Would you use it at the shelf? | What would you change first? | Our action |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+| | | | | | | |
+| | | | | | | |
+| | | | | | | |

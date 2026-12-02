@@ -122,6 +122,7 @@ with st.expander("How good is it, and what is faked?"):
     if groups is not None:
         st.write("**Where to trust it least** (by food group):")
         st.dataframe(groups, hide_index=True, use_container_width=True)
-    st.write("**Not real yet:** ingredients parsing, calibrated confidence, and a test on "
-             "truly unscored products. The data is a 13,000-product sample, not the full "
-             "Open Food Facts export.")
+    st.write("**Not real yet:** calibrated confidence and a test on truly unscored products. "
+             "The data is a 13,000-product sample balanced across grades (about 2,000 each), "
+             "not the full Open Food Facts export. Fresh, loose produce is rare in it because "
+             "it usually has no barcode.")
