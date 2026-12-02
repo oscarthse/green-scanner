@@ -294,3 +294,24 @@ reviews and merges the PR.
 **Result:** smoke test passes; headless run of every path (demo product → A 97%, unknown barcode
 → error message, "Café molido" → E 98%, "Bebida de avena" → not sure, C or B, 51%) with no
 exceptions or warnings. Look not yet checked on the demo laptop's screen.
+
+---
+
+## 2026-12-02 · Four demo features: greener swap, compare, feedback form, session history
+**Why:** the expo asks for visitor feedback in a table (Level 4, "Shown"), and a grade on its own
+does not tell a shopper what to buy instead. We wanted the demo to answer "so what do I pick?"
+and to collect feedback without someone typing notes on the side.
+**What we did:** (1) **Greener swap**: under each result, up to 3 real scored products in the same
+category with a better *official* Green-Score. OFF category tags are crowdsourced (a tomato sauce
+and a skyr were tagged "cheeses"), so a candidate is kept only if the name model also places its
+own name in that category. (2) **Compare two**: a third tab grades two typed names side by side
+and names the lower-impact one only when both are above the 65% threshold. (3) **Visitor feedback
+form** with the same columns as our expo feedback table; rows are saved to
+`feedback/expo_feedback.csv` (not committed: visitor comments) to copy into this log.
+(4) **Tried at the stand**: per-session history of every product and grade shown, downloadable as
+CSV. Model, threshold and metrics unchanged.
+**Result:** smoke test passes; headless test with no exceptions. Swaps: Queso Burgos → three
+C-grade "queso tierno" products; Leche entera → C-grade whole milks; Galletas maría → B-grade
+spelt María biscuits; Café molido → none (no better-graded ground coffee in our sample). Compare
+Leche entera vs Gazpacho → "Gazpacho is likely the lower-impact choice (A vs D)". A test feedback
+row saved correctly and was deleted. Before the filter, 1 of 3 cheese swaps was a tomato sauce.

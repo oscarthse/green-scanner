@@ -1,6 +1,8 @@
 """Streamlit demo: a barcode or a product name in, a predicted environmental grade (A–E) out."""
+import csv
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 import altair as alt
@@ -17,6 +19,10 @@ COLORS = {"A": "#1e8f4e", "B": "#7ac142", "C": "#f2c12e", "D": "#ef7d1a", "E": "
 # Typed-name examples that the model grades confidently and plausibly (checked 2 Dec)
 EXAMPLE_NAMES = ["Gazpacho", "Pan de molde", "Galletas maría", "Queso Burgos",
                  "Chorizo picante", "Café molido", "Bebida de avena"]
+BADGE = {"A": "green", "B": "green", "C": "yellow", "D": "orange", "E": "red"}
+FEEDBACK = ROOT / "feedback" / "expo_feedback.csv"
+FEEDBACK_COLS = ["time", "team", "product", "grade_shown", "looked_right", "stuck",
+                 "would_use", "change_first"]
 
 
 @st.cache_resource
@@ -25,6 +31,66 @@ def load():
     bundle = joblib.load(ROOT / "models" / "model.joblib")
     metrics = json.loads((ROOT / "reports" / "metrics.json").read_text())
     return products, bundle, metrics
+
+
+@st.cache_resource
+def category_index(_products: pd.DataFrame) -> pd.DataFrame:
+    """One row per (scored product, category tag), for greener-swap lookups."""
+    g = _products[_products["grade"].notna() & _products["product_name"].notna()]
+    ex = g[["product_name", "brands", "grade", "categories_tags"]].explode("categories_tags")
+    return ex.dropna(subset=["categories_tags"])
+
+
+def esc(text) -> str:
+    """Product names go into Markdown: keep $, * and brackets literal."""
+    s = str(text)
+    for ch in "\\$*[]_`":
+        s = s.replace(ch, "\\" + ch)
+    return s
+
+
+def greener_swaps(category: str | None, grade: str, name: str, n: int = 3) -> pd.DataFrame:
+    """Real products in the same category with a better OFFICIAL grade."""
+    if not category:
+        return pd.DataFrame()
+    idx = category_index(products)
+    pool = idx[(idx["categories_tags"] == category) & (idx["grade"] < grade)
+               & (idx["product_name"].str.lower() != name.lower())]
+    pool = pool.sort_values("grade").drop_duplicates("product_name").head(60)
+    if pool.empty:
+        return pool
+    # OFF tags are crowdsourced (a tomato sauce tagged "cheeses"): keep only products whose
+    # own name the model also places in this category
+    same = bundle["name_to_category"].predict_category(pool) == category
+    return pool[same].head(n)
+
+
+def summarize(classes, proba, threshold):
+    order = proba.argsort()[::-1]
+    pred, conf, second = classes[order[0]], proba[order[0]], classes[order[1]]
+    sure = conf >= threshold
+    return pred, conf, second, sure, (pred if sure else f"not sure ({pred}/{second})")
+
+
+def remember(source: str, product: str, shown: str, conf: float, official=None):
+    """Session history of what was tried at the stand (one row per product, not per rerun)."""
+    hist = st.session_state.setdefault("history", [])
+    st.session_state["last_tried"] = (product, shown)
+    if hist and hist[-1]["product"] == product and hist[-1]["source"] == source:
+        return
+    hist.append({"time": datetime.now().strftime("%H:%M:%S"), "source": source,
+                 "product": product, "grade_shown": shown, "confidence": round(float(conf), 2),
+                 "official": official or ""})
+
+
+def save_feedback(row: dict) -> None:
+    FEEDBACK.parent.mkdir(exist_ok=True)
+    new = not FEEDBACK.exists()
+    with FEEDBACK.open("a", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FEEDBACK_COLS)
+        if new:
+            w.writeheader()
+        w.writerow(row)
 
 
 def read_csv(name: str) -> pd.DataFrame | None:
@@ -83,10 +149,10 @@ def proba_chart(classes, proba, threshold: float) -> alt.LayerChart:
     return (bars + rule).properties(height=200)
 
 
-def show(classes, proba, basis, category, threshold, title, subtitle="", official=None):
-    order = proba.argsort()[::-1]
-    pred, conf, second = classes[order[0]], proba[order[0]], classes[order[1]]
-    sure = conf >= threshold
+def show(classes, proba, basis, category, threshold, title, subtitle="", official=None,
+         row=None, source="name"):
+    pred, conf, second, sure, shown = summarize(classes, proba, threshold)
+    remember(source, title, shown, conf, official)
     with st.container(border=True):
         st.subheader(title)
         if subtitle:
@@ -112,6 +178,40 @@ def show(classes, proba, basis, category, threshold, title, subtitle="", officia
             st.caption(f":material/category: Closest category from the name: "
                        f"`{category.split(':', 1)[-1]}`")
 
+    # Greener swap: real scored products in the same category with a better official grade
+    if row is not None:
+        cat = category or bundle["name_to_category"].predict_category(row)[0]
+        ref = official or pred
+        swaps = greener_swaps(cat, ref, title)
+        with st.container(border=True):
+            st.markdown(f"**:material/swap_horiz: Greener swap** · real products in "
+                        f"`{cat.split(':', 1)[-1]}` with a better official grade than {ref}"
+                        + ("" if official or sure else " (if it really is a " + ref + ")"))
+            if swaps.empty:
+                st.caption("None in our sample: this is already among the best graded in its "
+                           "category, or the category has no better-graded products.")
+            for s in swaps.itertuples():
+                brand = f" · {esc(s.brands)}" if isinstance(s.brands, str) and s.brands else ""
+                st.markdown(f":{BADGE[s.grade]}-badge[{s.grade}] {esc(s.product_name)}{brand}")
+
+
+def mini(name: str, threshold: float):
+    """Compact card for the compare tab."""
+    row = pd.DataFrame({"product_name": [name], "brands": [""]})
+    classes, proba, _, category = predict_from_name(bundle, row)
+    pred, conf, second, sure, shown = summarize(classes, proba, threshold)
+    remember("compare", name, shown, conf)
+    with st.container(border=True):
+        st.subheader(name)
+        st.html(grade_scale([pred] if sure else [pred, second], sure))
+        if sure:
+            st.success(f"Grade **{pred}**, {conf:.0%} confident.", icon=":material/eco:")
+        else:
+            st.warning(f"Not sure: **{pred}** or **{second}** ({conf:.0%}).",
+                       icon=":material/help:")
+        st.caption(f":material/category: `{category.split(':', 1)[-1]}`")
+    return pred, sure
+
 
 st.set_page_config(page_title="Green Scanner", page_icon=":material/eco:")
 
@@ -127,8 +227,9 @@ st.markdown(f":green-badge[:material/check: {hidden['name_to_grade']['accuracy']
             f":blue-badge[{hidden['name_to_grade']['within_one_grade']:.0%} within one grade] "
             f":gray-badge[vs {hidden['majority_class']['accuracy']:.0%} by guessing]")
 
-scan, typed = st.tabs([":material/barcode_scanner: Scan a barcode",
-                       ":material/edit: Type a product name"])
+scan, typed, compare = st.tabs([":material/barcode_scanner: Scan a barcode",
+                                ":material/edit: Type a product name",
+                                ":material/compare_arrows: Compare two"])
 
 with scan:
     demo = read_csv("demo_barcodes.csv")
@@ -151,7 +252,7 @@ with scan:
             official = row["grade"].iloc[0] if isinstance(row["grade"].iloc[0], str) else None
             subtitle = f"{row['brands'].iloc[0] or 'No brand'} · barcode {code}"
             show(*predict(bundle, row), threshold, row["product_name"].iloc[0] or "(no name)",
-                 subtitle, official)
+                 subtitle, official, row=row, source="barcode")
 
 with typed:
     example = st.pills("Try an example", EXAMPLE_NAMES, key="name_pick")
@@ -161,7 +262,61 @@ with typed:
     name = name or example or ""
     if name:
         row = pd.DataFrame({"product_name": [name], "brands": [""]})
-        show(*predict_from_name(bundle, row), threshold, name, "Typed by you")
+        show(*predict_from_name(bundle, row), threshold, name, "Typed by you", row=row,
+             source="name")
+
+with compare:
+    st.caption("Two products a shopper is choosing between, names as on the pack.")
+    left, right = st.columns(2)
+    a = left.text_input("First product", placeholder="e.g. Leche entera", key="cmp_a").strip()
+    b = right.text_input("Second product", placeholder="e.g. Bebida de avena",
+                         key="cmp_b").strip()
+    if a and b:
+        with left:
+            ga, sa = mini(a, threshold)
+        with right:
+            gb, sb = mini(b, threshold)
+        if not (sa and sb):
+            st.info("At least one is 'not sure', so we don't pick a winner.",
+                    icon=":material/balance:")
+        elif ga == gb:
+            st.info(f"Same predicted grade ({ga}): no clear environmental difference.",
+                    icon=":material/balance:")
+        else:
+            best, worst = (a, b) if ga < gb else (b, a)
+            st.success(f"**{esc(best)}** is likely the lower-impact choice "
+                       f"({min(ga, gb)} vs {max(ga, gb)}).", icon=":material/eco:")
+
+with st.expander("Visitor feedback", icon=":material/rate_review:"):
+    last_product, last_shown = st.session_state.get("last_tried", ("", ""))
+    with st.form("feedback", clear_on_submit=True):
+        team = st.text_input("Team or visitor")
+        product = st.text_input("Product tried", value=last_product)
+        looked_right = st.segmented_control("Did the grade look right?", ["Yes", "Partly", "No"])
+        stuck = st.text_input("Where did they get stuck?")
+        would_use = st.segmented_control("Would they use it at the shelf?",
+                                         ["Yes", "Maybe", "No"])
+        change = st.text_input("What would they change first?")
+        if st.form_submit_button("Save feedback", icon=":material/send:", type="primary"):
+            save_feedback({"time": datetime.now().strftime("%Y-%m-%d %H:%M"), "team": team,
+                           "product": product,
+                           "grade_shown": last_shown if product == last_product else "",
+                           "looked_right": looked_right or "", "stuck": stuck,
+                           "would_use": would_use or "", "change_first": change})
+            st.toast("Feedback saved", icon=":material/check_circle:")
+    if FEEDBACK.exists():
+        saved = pd.read_csv(FEEDBACK)
+        st.caption(f"{len(saved)} saved in `feedback/expo_feedback.csv`, ready for the LOG table.")
+        st.dataframe(saved, hide_index=True, alt="Saved visitor feedback")
+
+with st.expander("Tried at the stand", icon=":material/history:"):
+    hist = pd.DataFrame(st.session_state.get("history", []))
+    if hist.empty:
+        st.caption("Nothing yet: scan a barcode or type a product name.")
+    else:
+        st.dataframe(hist, hide_index=True, alt="Products tried in this session")
+        st.download_button("Download as CSV", hist.to_csv(index=False), "tried_at_stand.csv",
+                           mime="text/csv", icon=":material/download:")
 
 with st.expander("How good is it, and what is faked?", icon=":material/fact_check:"):
     st.markdown(f"**Products with no category** (the real case), {metrics['n_test']:,} unseen "
