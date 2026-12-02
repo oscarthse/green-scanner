@@ -3,3 +3,5 @@ __pycache__/
 data/
 models/
 .DS_Store
+feedback/
+!web/data/

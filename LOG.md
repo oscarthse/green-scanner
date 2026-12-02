@@ -294,3 +294,140 @@ reviews and merges the PR.
 **Result:** smoke test passes; headless run of every path (demo product → A 97%, unknown barcode
 → error message, "Café molido" → E 98%, "Bebida de avena" → not sure, C or B, 51%) with no
 exceptions or warnings. Look not yet checked on the demo laptop's screen.
+
+---
+
+## 2026-12-02 · Four demo features: greener swap, compare, feedback form, session history
+**Why:** the expo asks for visitor feedback in a table (Level 4, "Shown"), and a grade on its own
+does not tell a shopper what to buy instead. We wanted the demo to answer "so what do I pick?"
+and to collect feedback without someone typing notes on the side.
+**What we did:** (1) **Greener swap**: under each result, up to 3 real scored products in the same
+category with a better *official* Green-Score. OFF category tags are crowdsourced (a tomato sauce
+and a skyr were tagged "cheeses"), so a candidate is kept only if the name model also places its
+own name in that category. (2) **Compare two**: a third tab grades two typed names side by side
+and names the lower-impact one only when both are above the 65% threshold. (3) **Visitor feedback
+form** with the same columns as our expo feedback table; rows are saved to
+`feedback/expo_feedback.csv` (not committed: visitor comments) to copy into this log.
+(4) **Tried at the stand**: per-session history of every product and grade shown, downloadable as
+CSV. Model, threshold and metrics unchanged.
+**Result:** smoke test passes; headless test with no exceptions. Swaps: Queso Burgos → three
+C-grade "queso tierno" products; Leche entera → C-grade whole milks; Galletas maría → B-grade
+spelt María biscuits; Café molido → none (no better-graded ground coffee in our sample). Compare
+Leche entera vs Gazpacho → "Gazpacho is likely the lower-impact choice (A vs D)". A test feedback
+row saved correctly and was deleted. Before the filter, 1 of 3 cheese swaps was a tomato sauce.
+
+---
+
+## 2026-12-02 · Moved the demo from Streamlit to a browser app with camera scanning
+**Why:** our idea is a scanner a shopper uses at the shelf, but the Streamlit app needs our laptop
+running Python, cannot scan live (only `st.camera_input` photos plus an extra decoder), and phones
+refuse the camera on a plain `http://laptop-ip:8501` page. Deploying Streamlit over HTTPS would
+need the 157 MB model, above GitHub's 100 MB file limit.
+**What we did:** `web/` is a static site that runs our model in the browser.
+`scripts/export_web.py` exports the name → grade model (TF-IDF char n-grams + SGD) in full and
+pre-computes every barcode product with the app's own logic (full model when OFF has a category).
+`web/model.js` re-implements the scikit-learn pipeline in JavaScript. New: live camera scanning
+(ZXing, EAN/UPC), and barcodes outside our 12.6k sample are looked up live on Open Food Facts and
+graded from their name. Kept from the Streamlit version: "not sure" below 65%, A–E label,
+probability bars, greener swaps, compare, feedback form (now exports LOG.md rows), history,
+"How good is it?". The 718-class name → category model is too big for a phone, so only its 800
+largest weights per category are kept; it is used only for "closest category" and swaps on typed
+or live-looked-up names, never for the grade. The Streamlit app stays on `main` as the fallback.
+**Result:** `scripts/parity_test.mjs` on 2,000 product names: same top grade 2,000/2,000, largest
+probability difference 0.0000018, so the browser grades exactly like Python. Pruned category model
+agrees with the full one on 95.2% of names. Headless Chrome run of every path, no script errors:
+Queso Burgos → D 82%, Bebida de avena → not sure C/B 51%, Gazpacho barcode → A 97%, Nutella
+barcode (not in our sample, looked up live) → E 72%, official Green-Score E. Camera scanning not
+yet tested on a real device; phones need the site on HTTPS (Netlify), the laptop works on
+localhost.
+
+---
+
+## 2026-12-02 · Web app redesigned to match our phone mockup
+**Why:** the first browser version was a desktop page with tabs; our mockup (three phone screens:
+Scan, Confident result, Not sure) is how a shopper would actually use it at the shelf.
+**What we did:** rebuilt `web/index.html` as a phone-width app: Scan screen (camera viewfinder you
+tap to start, "Scan barcode | Type a name" switch, demo products, Recent list), Result screen
+(big grade tile with "Low impact"…"Very high impact", confidence pill, A–E strip, "How sure is the
+model?" bars with the 65% line, greener swap, "Scan another product"), Not-sure screen (dashed "?",
+"Probably C or B", the two candidates outlined, "Add full name" / "Scan instead"). History (with
+Compare) and "How good is it?" (with the feedback form) are tabs in the bottom menu. Logic, model
+files, camera scanning and live Open Food Facts lookup unchanged.
+**Result:** headless Chrome run of every path, no script errors: demo barcode Gazpacho → A 97%
+"Low impact"; typed "Bebida de avena" → not sure, C or B, 51%, swaps to three A-graded oat drinks;
+"Add full name" returns to the name field; Nutella (not in sample) → E 72%, official E; compare
+Leche entera vs Gazpacho → Gazpacho (A vs D); feedback saves. Camera still to be tested on a real
+phone over HTTPS.
+
+---
+
+## 2026-12-02 · English product names: translation dictionary before the model
+**Why:** the name model learned its vocabulary from mostly Spanish product names, so English names
+were graded worse. On 20 matched product pairs, the English name got the same grade as the Spanish
+one only 13/20 times, with clear errors ("Chicken breast" → B vs "Pechuga de pollo" → E, "Tuna in
+oil" → A vs "Atún en aceite" → E) and fewer confident answers (9 vs 13).
+**What we did:** an English → Spanish food vocabulary (`src/en_es.json`, about 330 words and 90
+phrases) applied to typed and live-looked-up names before the model: longest phrase first, then
+single words with a plural fallback; unknown words (brands, Spanish words) are kept, so Spanish
+names pass through unchanged. Same rules in `src/translate.py` (Streamlit) and `web/model.js`
+(browser); the parity test now also checks both give identical translations. The app shows
+"Read as: …" when it translated. The model, threshold and metrics are unchanged. We chose this over
+retraining on English OFF names because retraining would change every reported number on the day
+of the expo; retraining with English names is the better long-term fix.
+**Result:** set 1 (the 20 pairs above, used while writing the dictionary): same grade as Spanish
+13/20 → 20/20, confident answers 9 → 13 (Spanish: 13). Set 2 (20 pairs written before the
+dictionary, held out): 13/20 → 18/20, confident 11 → 17 (Spanish: 15). The two held-out misses:
+"Oat flakes" ("flakes" was missing; added afterwards, so set 2 is no longer clean) and "Fresh eggs"
+(word-by-word translation gives "fresco huevos", not the plural "frescos"). Translation parity
+JS vs Python: 20/20 identical. Spanish names: unchanged.
+
+---
+
+## 2026-12-02 · Web app: "Why this grade?" and "In this category"
+**Why:** a grade alone asks visitors to trust a black box. They should see what drove it and how
+it compares with real official grades.
+**What we did:** (1) **Why this grade?** The name model is linear, so each grade's score is a sum
+over the name's character n-grams; each word gets the share of its own n-grams, and we show the
+grade it pushes toward most and how strongly (`explain()` in `web/model.js`). Shown for name-based
+predictions; products graded by the full model say so instead. (2) **In this category:** the
+official Green-Scores of all scored products in the predicted category, from our data
+(`web/data/cat_grades.json`, exported by `scripts/export_web.py`).
+**Result:** "Queso Burgos" → queso → D, burgos → D; category cheeses: 871 products, C 24%, D 61%,
+E 14%. "Chicken breast" (read as "pechuga de pollo") → pollo → E, pechuga → E; chickens: 67
+products, 94% E. "Bebida de avena sin azúcar" → bebida → B, azúcar → A, avena → C: the words
+disagree, matching the model's "not sure". Headless Chrome: no script errors.
+
+---
+
+## 2026-12-02 · Web app: basket and compare-by-scanning
+**Why:** shoppers choose between products and buy several at once; one grade at a time does not
+answer "which should I take?" or "how green is my trip?".
+**What we did:** every result has "Add to basket" and "Compare with…". The new Basket tab shows a
+basket grade (average of the items, official grade when known, else predicted; A = 0 … E = 4,
+rounded), the A–E breakdown, the best greener swap per item, and the score if all swaps were
+taken. "Compare with…" keeps the current product, you scan, tap or type a second one (barcodes
+included), and both are shown side by side; a winner is named only when neither is "not sure".
+The name-only compare in History uses the same rule.
+**Result:** headless Chrome, no script errors: Queso Burgos (D) + Chicken breast (E) + Gazpacho
+barcode (A) → basket C, score 2.3; with 2 swaps (queso tierno C, contramuslos D) → 1.7, still C.
+Compare-by-scanning Leche entera vs the Gazpacho barcode → "Gazpacho is likely the lower-impact
+choice (A vs D)". Removing an item updates the count. First version said "no swap would lower the
+grade" when swaps lowered the score but not the rounded letter; fixed to show the score.
+
+---
+
+## 2026-12-02 · Web app: offline fonts, idle demo tour, camera choice, torch, USB scanner
+**Why:** the demo runs on our laptop at a stand: the Wi-Fi may drop, the stand is sometimes
+empty, the laptop webcam is not always the best camera, and a handheld barcode scanner is faster
+than a webcam.
+**What we did:** fonts (Inter, Space Grotesk, both SIL Open Font License) stored in
+`web/vendor/fonts/`, so everything except the live Open Food Facts lookup works offline. "Stand
+settings" in "How good?" turns on an idle demo tour: after 45 s without a touch the app cycles
+through five example products every 7 s with a "tap anywhere" banner; any touch stops it, and
+tour views are not saved to history. Once the camera starts, a picker lists every camera (laptop,
+USB, phone front/back) and a Torch button appears when the camera supports it. A handheld USB
+scanner (types digits quickly, then Enter) works anywhere outside a text field.
+**Result:** headless Chrome, no script errors: fonts load from local files (no Google request);
+simulated scanner keystrokes for 8436556380419 open Gazpacho A 97%; the tour shows Gazpacho, then
+Chicken breast after 7 s, stops on a tap, and history stays at 1 entry. Camera picker and torch
+need a real camera: still to test on the demo laptop.
