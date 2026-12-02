@@ -3,151 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f8f3">
 <meta name="description" content="Predicts an A–E environmental grade for food sold in Spain that has no Green-Score.">
 <title>Green Scanner</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
-/* VOICE everyday tool for shoppers, shown at an expo stand
-   IDEA the A–E environmental label printed on a food pack, filled in for products that have none
-   PICTURE the live result: a big pack-style A–E label that grows the predicted grade
-   COLOUR white ground, deep leaf ink, the five grade colours as the only accents
-   TYPE Archivo 800–900 (label lettering) + Inter
-   LAYOUT laptop: input column left, label result right; phone: title, input, label, details stacked */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1712);--ink:light-dark(#10241a,#e6efe9);--soft:light-dark(#4a5f53,#a9bcb0);--line:light-dark(#d9e5dc,#24372c);--panel:light-dark(#f3f8f4,#15221b);--leaf:light-dark(#18794a,#5cc68c);--gA:#18794a;--gB:#7ac142;--gC:#f2c12e;--gD:#ef7d1a;--gE:#d7301f}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* VOICE everyday shopper app, shown at an expo stand
+   IDEA the A–E label on a food pack, filled in for products that have none (matches the team's mockup)
+   PICTURE the live camera viewfinder, then the big grade tile and A–E strip
+   COLOUR #f5f8f3 ground, #13221a ink, leaf #18794a, the five grade colours
+   TYPE Space Grotesk headings + Inter
+   LAYOUT one phone-width app column; on a laptop it sits centred like a phone */
+:root{color-scheme:light;--bg:#f5f8f3;--card:#fff;--ink:#13221a;--soft:#4f6156;--line:#dce6de;--tint:#e6eee7;--leaf:#18794a;--leafd:#0f5634;--gA:#18794a;--gB:#7ac142;--gC:#f2c12e;--gD:#ef7d1a;--gE:#c62d1c}
 *{box-sizing:border-box;min-width:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;margin:0}
-.band{padding-block:clamp(20px,3vw,44px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
-.wrap{max-width:1180px;margin:0 auto}
-header.band{padding-bottom:8px}
-h1{font:900 clamp(32px,4.4vw,48px)/1.05 Archivo,Inter,sans-serif;letter-spacing:-.02em;margin:0;display:flex;align-items:center;gap:12px}
-h1 svg{flex:none}
-.lede{margin:8px 0 0;color:var(--soft);max-width:60ch}
-.figs{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.fig{font-size:14px;padding:5px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line)}
-.fig b{font-family:Archivo,sans-serif;font-size:16px}
-.main{display:grid;gap:24px;grid-template-columns:minmax(0,1fr)}
-@media(min-width:900px){.main{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:start}.ask{position:sticky;top:16px}}
-.card{background:var(--bg);border:1px solid var(--line);border-radius:20px;padding:20px}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--panel);border-radius:14px;margin-bottom:16px}
-.tabs button{height:44px;border:0;border-radius:10px;background:transparent;color:var(--soft);font:600 15px Inter,sans-serif;cursor:pointer}
-.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink);box-shadow:0 1px 3px rgb(0 0 0/.12)}
-label{display:block;font-weight:600;font-size:14px;margin:0 0 6px}
-input[type=text],input:not([type]),textarea{width:100%;font:16px Inter,sans-serif;padding:12px 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
-input:focus,textarea:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--leaf) 45%,transparent);outline-offset:1px;border-color:var(--leaf)}
-.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.hint{font-size:13px;color:var(--soft);margin:12px 0 6px}
-.chips{display:flex;flex-wrap:wrap;gap:6px}
-.chips button{min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:500 14px Inter,sans-serif;cursor:pointer}
-.chips button:hover{border-color:var(--leaf);color:var(--leaf)}
-.label{border:2px solid var(--ink);border-radius:22px;padding:20px;display:grid;gap:16px}
-.lhead{display:flex;justify-content:space-between;gap:12px;align-items:start;flex-wrap:wrap}
-.pname{font:800 clamp(24px,3vw,32px)/1.1 Archivo,sans-serif;letter-spacing:-.01em;margin:0;overflow-wrap:anywhere}
-.psub{color:var(--soft);font-size:14px;margin:4px 0 0}
-.tag{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;background:var(--panel);border:1px solid var(--line)}
-.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:end;height:112px}
-.scale div{border-radius:12px;display:flex;align-items:center;justify-content:center;font:900 22px Archivo,sans-serif;height:52px;opacity:.22;transition:height .35s cubic-bezier(.3,1.4,.5,1),opacity .2s}
-.scale div.on{height:112px;font-size:60px;opacity:1;box-shadow:0 10px 24px rgb(0 0 0/.18)}
-.scale div.maybe{height:76px;font-size:32px;opacity:.85;outline:3px dashed var(--ink);outline-offset:3px}
-.g-A{background:var(--gA);color:#fff}.g-B{background:var(--gB);color:#10241a}.g-C{background:var(--gC);color:#10241a}.g-D{background:var(--gD);color:#10241a}.g-E{background:var(--gE);color:#fff}
-@media(prefers-reduced-motion:reduce){.scale div{transition:none}}
-.verdict{font:700 19px/1.35 Inter,sans-serif;margin:0}
-.verdict.unsure{color:light-dark(#8a4b00,#f4b860)}
-.bars{display:grid;gap:7px}
-.bar{display:grid;grid-template-columns:22px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
-.track{height:12px;border-radius:6px;background:var(--panel);position:relative}
-.track i{display:block;height:12px;border-radius:6px}
-.track .cut{position:absolute;top:-5px;bottom:-5px;border-left:2px dashed var(--soft)}
-.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.why{font-size:14px;color:var(--soft);margin:0}
-.swaps h3,.sec h2{font:800 20px Archivo,sans-serif;margin:0 0 10px}
-.swap{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.chip{width:34px;height:34px;flex:none;border-radius:9px;display:flex;align-items:center;justify-content:center;font:900 18px Archivo,sans-serif}
-.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px}
-.mini{border:1.5px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:10px}
-.mini .scale{height:72px}.mini .scale div{height:34px;font-size:16px}.mini .scale div.on{height:72px;font-size:38px}.mini .scale div.maybe{height:52px;font-size:22px}
-.callout{padding:14px 16px;border-radius:14px;background:var(--panel);font-weight:600}
-.sec{border-top:1px solid var(--line)}
-.secgrid{display:grid;gap:28px;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr))}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
-.stat{padding:12px;border-radius:14px;background:var(--panel)}
-.stat b{display:block;font:900 clamp(26px,3vw,36px)/1 Archivo,sans-serif}
-.stat span{font-size:13px;color:var(--soft)}
-.stat.us{background:var(--leaf);color:#fff}.stat.us span{color:#e2f4e9}
+html,body{margin:0}
+body{background:#dfe8e1;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.app{max-width:440px;margin:0 auto;min-height:100svh;background:var(--bg);display:flex;flex-direction:column;position:relative}
+@media(min-width:600px){body{padding:24px 0}.app{min-height:calc(100svh - 48px);border-radius:36px;border:1px solid #c9d8cd;overflow:hidden}}
+.view{flex:1;display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 28px) 22px 24px}
+.view[hidden]{display:none!important}
+h1,h2,.pname{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+h1{font-size:30px;line-height:1.1;font-weight:700}
+h2{font-size:17px;font-weight:600;letter-spacing:-.01em}
+p{margin:0}
+.soft{color:var(--soft)}
+.small{font-size:13px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,a:focus-visible,input:focus{outline:3px solid #8fd6a8;outline-offset:2px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:10px;font:700 20px "Space Grotesk",sans-serif}
+.logo{width:36px;height:36px;border-radius:12px;background:var(--leaf);display:flex;align-items:center;justify-content:center}
+.icon{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:var(--card);display:flex;align-items:center;justify-content:center}
+.lede{font-size:15px;color:var(--soft);margin-top:6px}
+.switch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:16px;background:var(--tint);margin:18px 0 14px}
+.switch button{height:44px;border:0;border-radius:12px;background:transparent;font-weight:600;font-size:15px;color:var(--soft)}
+.switch button[aria-pressed=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgb(19 34 26/.12)}
+.finder{position:relative;height:250px;border-radius:28px;background:var(--ink);overflow:hidden;display:flex;align-items:center;justify-content:center;border:0;width:100%;padding:0}
+.finder video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.corner{position:absolute;width:40px;height:40px;border:4px solid #8fd6a8}
+.c1{left:24px;top:24px;border-right:0;border-bottom:0;border-top-left-radius:14px}.c2{right:24px;top:24px;border-left:0;border-bottom:0;border-top-right-radius:14px}
+.c3{left:24px;bottom:24px;border-right:0;border-top:0;border-bottom-left-radius:14px}.c4{right:24px;bottom:24px;border-left:0;border-top:0;border-bottom-right-radius:14px}
+.sweep{position:absolute;left:36px;right:36px;height:2px;background:#8fd6a8;box-shadow:0 0 12px 2px rgb(143 214 168/.6);top:50%;animation:sweep 2.6s ease-in-out infinite}
+@keyframes sweep{0%,100%{top:20%}50%{top:78%}}
+@media(prefers-reduced-motion:reduce){.sweep{animation:none}}
+.bars-art{display:flex;gap:3px;align-items:flex-end;height:80px;opacity:.9}
+.bars-art i{display:block;height:80px;background:#e8efe9}
+.finder-msg{position:absolute;left:0;right:0;bottom:22px;text-align:center;font-size:14px;color:#dbe6de;font-weight:500;padding:0 16px}
+.finder.live .bars-art,.finder.live .finder-msg{display:none}
+.field{display:flex;gap:8px;margin-top:12px}
+input{width:100%;font:16px Inter,sans-serif;padding:12px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink)}
+.go{flex:none;height:48px;padding:0 16px;border:0;border-radius:14px;background:var(--leaf);color:#fff;font-weight:600}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}
+.chips button{flex:none;min-height:36px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:14px;font-weight:500;white-space:nowrap}
+.status{font-size:13px;color:var(--leaf);font-weight:600;min-height:1.2em;margin-top:6px}
+.label-h{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--soft);margin:18px 0 8px}
+.list{display:grid;gap:8px}
+.row{display:flex;align-items:center;gap:14px;padding:10px 12px;min-height:60px;background:var(--card);border:1px solid var(--line);border-radius:16px;width:100%;text-align:left}
+.row .t{flex:1;display:flex;flex-direction:column;gap:1px}
+.row .t b{font-weight:600;font-size:15px;overflow-wrap:anywhere}
+.row .t span{font-size:13px;color:var(--soft)}
+.tile{flex:none;width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 20px "Space Grotesk",sans-serif}
+.g-A{background:var(--gA);color:#fff}.g-B{background:var(--gB);color:var(--ink)}.g-C{background:var(--gC);color:var(--ink)}.g-D{background:var(--gD);color:var(--ink)}.g-E{background:var(--gE);color:#fff}
+.g-q{background:var(--tint);color:var(--soft);outline:2px dashed #8a978f;outline-offset:-2px}
+.empty{font-size:14px;color:var(--soft);padding:14px;border:1px dashed var(--line);border-radius:16px}
+nav.tabs{position:sticky;bottom:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 14px);background:var(--card);border-top:1px solid var(--line)}
+nav.tabs[hidden]{display:none}
+nav.tabs button{height:54px;border:0;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:12px;font-weight:500;color:var(--soft)}
+nav.tabs button[aria-current=page]{color:var(--leaf);font-weight:700}
+.back{display:flex;align-items:center;gap:6px;margin:-10px 0 8px -10px}
+.back button{width:44px;height:44px;border:0;background:transparent;border-radius:22px;display:flex;align-items:center;justify-content:center}
+.pname{font-size:30px;line-height:1.1;font-weight:700;overflow-wrap:anywhere}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px;margin-top:14px;display:flex;flex-direction:column;gap:14px}
+.hero{display:flex;align-items:center;gap:16px}
+.big{flex:none;width:100px;height:100px;border-radius:26px;display:flex;align-items:center;justify-content:center;font:700 62px/1 "Space Grotesk",sans-serif}
+.big.g-A{box-shadow:0 10px 24px rgb(24 121 74/.3)}
+.kicker{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--soft)}
+.headline{font:700 23px/1.15 "Space Grotesk",sans-serif;margin:4px 0 6px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:13px;font-weight:600;background:#e3f2e8;color:var(--leafd)}
+.pill.warn{background:#fdf0dc;color:#7a4300}
+.strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;align-items:end;height:54px}
+.strip div{height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 18px "Space Grotesk",sans-serif;opacity:.3}
+.strip .on{height:54px;font-size:24px;opacity:1;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--ink)}
+.strip .maybe{height:46px;font-size:20px;opacity:.9;outline:2px dashed var(--ink);outline-offset:3px}
+.info{padding:12px 14px;border-radius:14px;background:var(--bg);font-size:14px;line-height:1.45;color:#2c3d33}
+.chead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.bars{display:grid;gap:8px}
+.bar{display:grid;grid-template-columns:20px minmax(0,1fr) 42px;gap:10px;align-items:center;font-size:14px}
+.track{height:10px;border-radius:5px;background:#eef3ef;position:relative}
+.track i{display:block;height:10px;border-radius:5px}
+.cut{position:absolute;top:-4px;bottom:-4px;border-left:2px dashed var(--soft)}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-size:13px}
+.swap{display:flex;gap:12px;align-items:center;padding-top:10px;border-top:1px solid var(--line)}
+.swap .tile{width:34px;height:34px;font-size:17px}
+.cta{margin-top:auto;padding-top:16px;display:grid;gap:10px}
+.btn{min-height:52px;border-radius:16px;border:0;background:var(--leaf);color:#fff;font-weight:600;font-size:16px;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 16px}
+.btn.ghost{background:var(--card);color:var(--ink);border:1px solid #c3d3c7}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.foot{text-align:center;font-size:12px;color:var(--soft)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{padding:12px 10px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.stat b{display:block;font:700 28px/1 "Space Grotesk",sans-serif}
+.stat span{font-size:12px;color:var(--soft)}
+.stat.us{background:var(--leaf);border-color:var(--leaf);color:#fff}.stat.us span{color:#dff2e6}
 .seg{display:flex;gap:6px;flex-wrap:wrap}
-.seg button{min-height:40px;padding:6px 14px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
-.seg button[aria-pressed=true]{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 14%,var(--bg));font-weight:700}
+.seg button{min-height:40px;padding:6px 14px;border-radius:12px;border:1.5px solid var(--line);background:var(--card);font-size:15px}
+.seg button[aria-pressed=true]{border-color:var(--leaf);background:#e3f2e8;font-weight:700}
 form{display:grid;gap:12px}
-.btn{min-height:46px;padding:10px 18px;border:0;border-radius:12px;background:var(--leaf);color:#fff;font:700 15px Inter,sans-serif;cursor:pointer}
-.btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
-.btns{display:flex;flex-wrap:wrap;gap:8px}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:5px}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
-th{font-weight:600;color:var(--soft)}
-.note{font-size:13px;color:var(--soft)}
-.status{min-height:1.4em;font-size:14px;color:var(--leaf);font-weight:600}
-@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600}
+.mini{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mini>div{background:var(--bg);border-radius:16px;padding:12px;display:grid;gap:8px}
+.mini .strip{height:40px}.mini .strip div{height:28px;font-size:13px;border-radius:7px}.mini .strip .on{height:40px;font-size:18px;box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}.mini .strip .maybe{height:34px;font-size:15px}
+a{color:var(--leaf)}
 </style>
 </head>
 <body>
+<div class="app">
 
-<header class="band"><div class="wrap">
-  <h1><svg width="40" height="40" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="var(--leaf)"/><path d="M19 30a9 9 0 0 1-1.5-17.9C24.8 10.7 26.7 10 29.3 7c1.3 2.6 2.6 5.4 2.6 10.3 0 7.1-6.2 12.7-12.9 12.7Z M9 33c0-3.9 2.4-6.9 6.6-7.7 3.1-.6 6.3-2.6 7.6-3.9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>Green Scanner</h1>
-  <p class="lede">An environmental grade (A–E) for food sold in Spain that has none, learned from Open Food Facts products that already carry a Green-Score.</p>
-  <div class="figs" id="figs"></div>
-</div></header>
-
-<main class="band"><div class="wrap main">
-  <section class="ask card" aria-label="Find a product">
-    <div class="tabs" role="tablist">
-      <button role="tab" id="t-name" aria-selected="true">Name</button>
-      <button role="tab" id="t-code" aria-selected="false">Barcode</button>
-      <button role="tab" id="t-cmp" aria-selected="false">Compare</button>
-    </div>
-    <div id="p-name">
-      <label for="q-name">Product name, as it reads on the pack</label>
-      <input id="q-name" autocomplete="off" placeholder="e.g. Queso Burgos">
-      <p class="hint">Try one</p><div class="chips" id="ex-name"></div>
-    </div>
-    <div id="p-code" hidden>
-      <label for="q-code">Barcode</label>
-      <div style="display:flex;gap:8px"><input id="q-code" inputmode="numeric" autocomplete="off" placeholder="e.g. 8436556380419"><button class="btn" type="button" id="cam-start" style="white-space:nowrap">Scan with camera</button></div>
-      <div id="cam" hidden style="margin-top:12px">
-        <div style="position:relative;border-radius:16px;overflow:hidden;background:#000;aspect-ratio:4/3">
-          <video id="cam-video" muted playsinline style="width:100%;height:100%;object-fit:cover"></video>
-          <div aria-hidden="true" style="position:absolute;left:12%;right:12%;top:42%;height:16%;border:3px solid #8fe0b0;border-radius:12px"></div>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span class="note">Hold the barcode inside the frame.</span><button class="btn ghost" type="button" id="cam-stop">Stop</button></div>
-      </div>
-      <p class="status" id="cam-status" style="margin:8px 0 0"></p>
-      <p class="hint">Products with no score and no category</p><div class="chips" id="ex-code"></div>
-      <p class="note" style="margin:10px 0 0">Not in our 12.6k sample? We look the name up on Open Food Facts and grade it from the name.</p>
-    </div>
-    <div id="p-cmp" hidden>
-      <div class="row2">
-        <div><label for="q-a">First product</label><input id="q-a" autocomplete="off" placeholder="Leche entera"></div>
-        <div><label for="q-b">Second product</label><input id="q-b" autocomplete="off" placeholder="Bebida de avena"></div>
-      </div>
-      <p class="hint">A shopper choosing between two</p><div class="chips" id="ex-cmp"></div>
-    </div>
-    <p class="note" style="margin:16px 0 0">Spanish, Catalan or English. Below 65% confidence we say "not sure" instead of guessing.</p>
-  </section>
-  <section id="out" aria-live="polite"><div class="card"><p class="why">Loading the model (about 7 MB)…</p></div></section>
-</div></main>
-
-<section class="band sec"><div class="wrap secgrid">
-  <div>
-    <h2>How good is it?</h2>
-    <p class="why" id="mtext" style="margin-bottom:12px"></p>
-    <div class="stats" id="stats"></div>
-    <p class="why" id="ctext" style="margin-bottom:14px"></p>
-    <h2 style="font-size:17px">Where to trust it least</h2>
-    <div class="bars" id="groups"></div>
-    <p class="note" style="margin-top:14px"><b>Not real yet:</b> calibrated confidence and a test on truly unscored products. The data is a 12,651-product sample balanced across grades (about 2,000 each), not the full Open Food Facts export. Fresh, loose produce is rare in it because it usually has no barcode.</p>
+<!-- 1 · Scan -->
+<section class="view" id="v-scan" aria-label="Scan">
+  <div class="top">
+    <div class="brand"><span class="logo"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg></span>Green Scanner</div>
+    <button class="icon" type="button" aria-label="How good is it?" data-go="about"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg></button>
   </div>
-  <div>
+  <h1>Scan a product</h1>
+  <p class="lede">An A–E environmental grade for food sold in Spain, even when the pack shows none.</p>
+  <div class="switch" role="group" aria-label="How to find the product">
+    <button type="button" id="m-code" aria-pressed="true">Scan barcode</button>
+    <button type="button" id="m-name" aria-pressed="false">Type a name</button>
+  </div>
+
+  <div id="p-code">
+    <button class="finder" type="button" id="finder" aria-label="Start the camera to scan a barcode">
+      <video id="cam-video" muted playsinline hidden></video>
+      <span class="corner c1"></span><span class="corner c2"></span><span class="corner c3"></span><span class="corner c4"></span>
+      <span class="bars-art" aria-hidden="true" id="bars-art"></span>
+      <span class="sweep" aria-hidden="true"></span>
+      <span class="finder-msg" id="finder-msg">Tap to start the camera</span>
+    </button>
+    <form class="field" id="f-code"><input id="q-code" inputmode="numeric" autocomplete="off" placeholder="Or type the barcode" aria-label="Barcode"><button class="go" type="submit">Go</button></form>
+    <p class="status" id="cam-status"></p>
+    <div class="chips" id="ex-code" aria-label="Demo products"></div>
+  </div>
+
+  <div id="p-name" hidden>
+    <form class="field" id="f-name"><input id="q-name" autocomplete="off" placeholder="e.g. Queso Burgos" aria-label="Product name, as on the pack"><button class="go" type="submit">Grade it</button></form>
+    <p class="small soft" style="margin-top:8px">Spanish, Catalan or English, as it reads on the pack.</p>
+    <div class="chips" id="ex-name" aria-label="Example names"></div>
+  </div>
+
+  <p class="label-h">Recent</p>
+  <div class="list" id="recent"></div>
+</section>
+
+<!-- 2/3 · Result (confident or not sure) -->
+<section class="view" id="v-result" aria-label="Result" hidden>
+  <div class="back"><button type="button" aria-label="Back to scan" data-go="scan"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button><span class="soft" style="font-weight:600;font-size:15px" id="r-kind">Scan result</span></div>
+  <div id="r-body"></div>
+</section>
+
+<!-- History + compare -->
+<section class="view" id="v-history" aria-label="History" hidden>
+  <h1>History</h1>
+  <p class="lede">Everything tried on this device.</p>
+  <div class="list" id="hist" style="margin-top:16px"></div>
+  <div class="card">
+    <h2>Compare two products</h2>
+    <form id="f-cmp" style="gap:8px"><div class="two"><input id="q-a" autocomplete="off" placeholder="Leche entera" aria-label="First product"><input id="q-b" autocomplete="off" placeholder="Gazpacho" aria-label="Second product"></div><button class="btn" type="submit">Compare</button></form>
+    <div class="chips" id="ex-cmp"></div>
+    <div id="cmp-out"></div>
+  </div>
+  <button class="btn ghost" type="button" id="clear-hist" style="margin-top:14px">Clear history</button>
+</section>
+
+<!-- How good is it + feedback -->
+<section class="view" id="v-about" aria-label="How good is it?" hidden>
+  <h1>How good is it?</h1>
+  <p class="lede" id="m-text"></p>
+  <div class="stats" id="stats" style="margin-top:14px"></div>
+  <p class="small soft" id="c-text" style="margin-top:12px"></p>
+  <div class="card"><h2>Where to trust it least</h2><div class="bars" id="groups"></div></div>
+  <div class="card"><h2>Not real yet</h2><p class="small soft">Calibrated confidence and a test on truly unscored products. The data is a 12,651-product sample balanced across grades (about 2,000 each), not the full Open Food Facts export. Fresh, loose produce is rare in it because it usually has no barcode.</p></div>
+  <div class="card">
     <h2>Visitor feedback</h2>
     <form id="fb">
       <div><label for="f-team">Team or visitor</label><input id="f-team" autocomplete="off"></div>
@@ -156,18 +197,21 @@ th{font-weight:600;color:var(--soft)}
       <div><label for="f-stuck">Where did they get stuck?</label><input id="f-stuck" autocomplete="off"></div>
       <div><label id="l-use">Would they use it at the shelf?</label><div class="seg" id="f-use" aria-labelledby="l-use"></div></div>
       <div><label for="f-change">What would they change first?</label><input id="f-change" autocomplete="off"></div>
-      <div class="btns"><button class="btn" type="submit">Save feedback</button><button class="btn ghost" type="button" id="f-copy">Copy as LOG.md rows</button><button class="btn ghost" type="button" id="f-dl" hidden>Download CSV</button></div>
+      <button class="btn" type="submit">Save feedback</button>
+      <div class="two"><button class="btn ghost" type="button" id="f-copy">Copy LOG.md rows</button><button class="btn ghost" type="button" id="f-dl">Download CSV</button></div>
       <p class="status" id="f-status"></p>
     </form>
     <div class="scroll"><table id="fbt"></table></div>
   </div>
-</div></section>
+  <p class="foot" style="margin-top:18px">Product data © <a href="https://world.openfoodfacts.org">Open Food Facts</a> contributors, Open Database License. ESADE PAIBS student project, Group 5. Predicted grades are estimates, not official Green-Scores.</p>
+</section>
 
-<section class="band sec"><div class="wrap">
-  <h2>Tried on this device</h2>
-  <div class="scroll"><table id="hist"></table></div>
-  <p class="note" style="margin-top:28px">Product data © <a href="https://world.openfoodfacts.org">Open Food Facts</a> contributors, under the Open Database License. Green Scanner is an ESADE student project (PAIBS, Group 5); predicted grades are estimates, not official Green-Scores.</p>
-</div></section>
+<nav class="tabs" id="tabs" aria-label="Main">
+  <button type="button" data-go="scan" aria-current="page"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>Scan</button>
+  <button type="button" data-go="history"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>History</button>
+  <button type="button" data-go="about"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>How good is it?</button>
+</nav>
+</div>
 
 <script src="vendor/zxing.min.js"></script>
 <script src="model.js"></script>
@@ -177,204 +221,204 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const pct = v => v < 0.005 && v > 0 ? "<1%" : Math.round(v * 100) + "%";
 const GR = ["A","B","C","D","E"];
+const IMPACT = {A:"Low impact", B:"Fairly low impact", C:"Moderate impact", D:"High impact", E:"Very high impact"};
 const EX_NAMES = ["Gazpacho","Pan de molde","Galletas maría","Queso Burgos","Chorizo picante","Café molido","Bebida de avena"];
 const EX_CMP = [["Leche entera","Gazpacho"],["Queso Burgos","Pan de molde"],["Chorizo picante","Galletas maría"]];
-let gm, cm, products, swaps, meta, T = 0.65;
+let gm, cm, products, swaps, meta, T = 0.65, lastShown = "";
 const store = {
   get(k){ try { return JSON.parse(localStorage.getItem(k)) || []; } catch { return []; } },
   set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
+const ICON_SCAN = `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>`;
+const CHEVRON = `<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4f6156" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>`;
 
+// ---------- navigation ----------
+function go(view){
+  for (const v of ["scan","result","history","about"]) $("v-" + v).hidden = v !== view;
+  $("tabs").hidden = view === "result";
+  for (const b of $("tabs").children) { if (b.dataset.go === view) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); }
+  if (view !== "scan") stopScan();
+  if (view === "scan") renderRecent();
+  if (view === "history") renderHistory();
+  window.scrollTo(0, 0);
+}
+document.addEventListener("click", e => { const b = e.target.closest("[data-go]"); if (b) go(b.dataset.go); });
+function setMode(m){ $("m-code").setAttribute("aria-pressed", m==="code"); $("m-name").setAttribute("aria-pressed", m==="name"); $("p-code").hidden = m!=="code"; $("p-name").hidden = m!=="name"; if (m !== "code") stopScan(); }
+$("m-code").onclick = () => setMode("code"); $("m-name").onclick = () => setMode("name");
+
+// ---------- prediction ----------
 function judge(p){
-  const order = p.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
-  const pred = GR[order[0][1]], second = GR[order[1][1]], conf = order[0][0];
+  const o = p.map((v,i)=>[v,i]).sort((a,b)=>b[0]-a[0]);
+  const pred = GR[o[0][1]], second = GR[o[1][1]], conf = o[0][0];
   return {pred, second, conf, sure: conf >= T, shown: conf >= T ? pred : `not sure (${pred}/${second})`};
 }
-function scale(j){
-  return `<div class="scale" role="img" aria-label="${j.sure ? "Grade " + j.pred : "Not sure, " + j.pred + " or " + j.second}">` +
-    GR.map(g => `<div class="g-${g} ${j.sure && g===j.pred ? "on" : (!j.sure && (g===j.pred||g===j.second) ? "maybe" : "")}">${g}</div>`).join("") + "</div>";
-}
-function bars(p){
-  return `<div class="bars">` + GR.map((g,k)=>`<div class="bar"><b>${g}</b><div class="track"><i class="g-${g}" style="width:${(p[k]*100).toFixed(1)}%"></i><span class="cut" style="left:${T*100}%"></span></div><span class="num">${pct(p[k])}</span></div>`).join("") + `</div>`;
-}
-function swapList(cat, ref, name){
+const strip = j => `<div class="strip" role="img" aria-label="${j.sure ? "Grade " + j.pred : "Not sure, " + j.pred + " or " + j.second}">` +
+  GR.map(g => `<div class="g-${g} ${j.sure && g===j.pred ? "on" : (!j.sure && (g===j.pred||g===j.second) ? "maybe" : "")}">${g}</div>`).join("") + `</div>`;
+const bars = p => `<div class="bars">` + GR.map((g,k)=>`<div class="bar"><b>${g}</b><div class="track"><i class="g-${g}" style="width:${(p[k]*100).toFixed(1)}%"></i><span class="cut" style="left:${T*100}%"></span></div><span class="num">${pct(p[k])}</span></div>`).join("") + `</div>`;
+function swapCard(cat, ref, name){
   const list = (swaps[cat] || []).filter(s => s[2] < ref && s[0].toLowerCase() !== name.toLowerCase()).slice(0,3);
-  const head = `<h3>Greener swap</h3><p class="why" style="margin:0 0 6px">Real products in <b>${esc(cat)}</b> with a better official grade than ${ref}.</p>`;
-  if (!list.length) return head + `<p class="why">None in our sample: already among the best graded in its category, or nothing better is listed.</p>`;
-  return head + list.map(s => `<div class="swap"><span class="chip g-${s[2]}">${s[2]}</span><span><b>${esc(s[0])}</b>${s[1] ? `<br><span class="note">${esc(s[1])}</span>` : ""}</span></div>`).join("");
+  return `<div class="card"><div><h2>Greener swap</h2><p class="small soft" style="margin-top:2px">Real products in <b>${esc(cat)}</b> with a better official grade than ${ref}.</p></div>` +
+    (list.length ? list.map(s => `<div class="swap"><span class="tile g-${s[2]}">${s[2]}</span><span class="small"><b style="font-size:15px">${esc(s[0])}</b>${s[1] ? `<br><span class="soft">${esc(s[1])}</span>` : ""}</span></div>`).join("")
+                 : `<p class="small soft">None in our sample: already among the best graded in its category, or nothing better is listed.</p>`) + `</div>`;
 }
-function remember(source, product, j, official){
-  const h = store.get("gs-history");
-  if (h.length && h[0].product === product && h[0].source === source) return;
-  h.unshift({time: new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"}), source, product, shown: j.shown, conf: Math.round(j.conf*100) + "%", official: official || ""});
-  store.set("gs-history", h.slice(0,200)); renderHistory();
-  $("f-prod").value = product; lastShown = j.shown;
+function remember(entry, j){
+  const h = store.get("gs-history").filter(x => !(x.kind === entry.kind && x.q === entry.q));
+  h.unshift({...entry, shown: j.shown, pred: j.pred, second: j.second, sure: j.sure, conf: Math.round(j.conf*100), time: new Date().toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})});
+  store.set("gs-history", h.slice(0, 100));
+  $("f-prod").value = entry.name; lastShown = j.shown;
 }
-let lastShown = "";
-function result({name, sub, p, official, cat, basis, source}){
+function showResult({kind, q, name, sub, p, official, cat, basis}){
   const j = judge(p);
-  remember(source, name, j, official);
-  const verdict = j.sure ? `Predicted grade ${j.pred}, ${pct(j.conf)} confident.` : `Not sure: probably ${j.pred} or ${j.second} (only ${pct(j.conf)} confident).`;
-  $("out").innerHTML = `<div class="label">
-    <div class="lhead"><div><p class="pname">${esc(name)}</p><p class="psub">${esc(sub)}</p></div><span class="tag">Official Green-Score: ${official ? esc(official) : "none"}</span></div>
-    ${scale(j)}
-    <p class="verdict ${j.sure ? "" : "unsure"}">${verdict}</p>
-    ${bars(p)}
-    <p class="why">Dashed line: the 65% cut-off. Based on ${esc(basis)}. Closest category: <b>${esc(cat)}</b>.</p>
-  </div><div class="card swaps" style="margin-top:16px">${swapList(cat, official || j.pred, name)}</div>`;
+  remember({kind, q, name, sub}, j);
+  $("r-kind").textContent = kind === "name" ? "Typed name" : "Scan result";
+  const info = `${official ? `Official Green-Score: <b>${esc(official)}</b>.` : "No official Green-Score on this pack yet."} Predicted from ${esc(basis)}; closest category: <b>${esc(cat)}</b>.`;
+  const hero = j.sure
+    ? `<div class="hero"><div class="big g-${j.pred}">${j.pred}</div><div><span class="kicker">Predicted grade</span><p class="headline">${IMPACT[j.pred]}</p><span class="pill">✓ ${pct(j.conf)} confident</span></div></div>`
+    : `<div class="hero"><div class="big g-q" style="font-size:58px">?</div><div><span class="kicker">Not sure</span><p class="headline">Probably ${j.pred} or ${j.second}</p><span class="pill warn">only ${pct(j.conf)} confident</span></div></div>`;
+  const why = j.sure ? "" : `<p class="info">Below 65% the model is wrong too often, so we name the two likely grades instead of guessing.</p>`;
+  const cta = j.sure
+    ? `<button class="btn" type="button" id="again">${ICON_SCAN}Scan another product</button>`
+    : `<div class="two"><button class="btn ghost" type="button" id="fullname">Add full name</button><button class="btn" type="button" id="again">Scan instead</button></div>`;
+  $("r-body").innerHTML = `<p class="pname">${esc(name)}</p><p class="small soft" style="margin-top:4px">${esc(sub)}</p>
+    <div class="card">${hero}${strip(j)}${why}<p class="info">${info}</p></div>
+    <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ 65% cut-off</span></div>${bars(p)}</div>
+    ${swapCard(cat, official || j.pred, name)}
+    <div class="cta">${cta}<p class="foot">When we show a grade, it matches the official one ${meta ? pct(meta.metrics.confidence.accuracy_when_sure) : "84%"} of the time.</p></div>`;
+  $("again").onclick = () => { go("scan"); setMode("code"); };
+  if ($("fullname")) $("fullname").onclick = () => { go("scan"); setMode("name"); $("q-name").value = kind === "name" ? name : ""; $("q-name").focus(); };
+  go("result");
 }
+function loading(title, text){ $("r-kind").textContent = "Scan result"; $("r-body").innerHTML = `<div class="card"><p class="headline" style="margin:0">${esc(title)}</p><p class="small soft">${esc(text)}</p></div><div class="cta"><button class="btn ghost" type="button" data-go="scan">Back</button></div>`; go("result"); }
 function byName(name){
   const text = GS.nameText(name, "");
-  result({name, sub: "Typed name", p: GS.predictGrade(text, gm), cat: GS.predictCategory(text, gm, cm), basis: "the product name only", source: "name"});
+  showResult({kind: "name", q: name, name, sub: "Typed by you", p: GS.predictGrade(text, gm), cat: GS.predictCategory(text, gm, cm), basis: "the product name only"});
 }
-const say = (title, text) => { $("out").innerHTML = `<div class="card"><p class="verdict">${esc(title)}</p><p class="why">${esc(text)}</p></div>`; };
-const toGrade = g => { g = String(g || "").toLowerCase(); return g === "a-plus" ? "A" : g === "f" ? "E" : "abcde".includes(g) && g.length === 1 ? g.toUpperCase() : ""; };
+const toGrade = g => { g = String(g || "").toLowerCase(); return g === "a-plus" ? "A" : g === "f" ? "E" : /^[a-e]$/.test(g) ? g.toUpperCase() : ""; };
 let lookup = 0;
-async function byCode(code){
-  code = code.replace(/\D/g, "");
-  if (code.length < 8) return;
+async function byCode(raw){
+  const code = String(raw).replace(/\D/g, "");
+  if (code.length < 8) { $("cam-status").textContent = "A barcode has 8 to 13 digits."; return; }
   const r = products.get(code) || products.get("0" + code);
   if (r) {
-    result({name: r[1], sub: `${r[2] || "No brand"} · barcode ${r[0]}`, p: r[4], official: r[3], cat: r[5], source: "barcode",
-            basis: r[6] === "full" ? "its category, packaging, origin and labels" : "the product name (no category in Open Food Facts)"});
+    showResult({kind: "code", q: code, name: r[1], sub: `${r[2] || "No brand"} · barcode ${r[0]}`, p: r[4], official: r[3], cat: r[5],
+                basis: r[6] === "full" ? "its category, packaging, origin and labels" : "the product name (no category in Open Food Facts)"});
     return;
   }
-  // Not in our sample: get the product's name from Open Food Facts, then grade it from the name
   const mine = ++lookup;
-  say("Looking up this barcode on Open Food Facts…", `Barcode ${code} is not in our 12.6k sample.`);
+  loading("Looking this barcode up…", `Barcode ${code} is not in our 12.6k sample, so we ask Open Food Facts for its name.`);
   try {
     const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,environmental_score_grade,ecoscore_grade`);
     const d = await res.json();
     if (mine !== lookup) return;
-    const p = d.product || {}, name = (p.product_name_es || p.product_name || "").trim();
-    const brand = String(p.brands || "").split(",")[0].trim();
-    if (!name) { say("Not found on Open Food Facts.", "Type the product name in the Name tab instead: it works for any product."); return; }
+    const p = d.product || {}, name = (p.product_name_es || p.product_name || "").trim(), brand = String(p.brands || "").split(",")[0].trim();
+    if (!name) { loading("Not found on Open Food Facts", "Use 'Type a name' instead: it works for any product."); return; }
     const text = GS.nameText(name, brand);
-    result({name, sub: `${brand || "No brand"} · barcode ${code} · live from Open Food Facts`, p: GS.predictGrade(text, gm),
-            official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: GS.predictCategory(text, gm, cm),
-            source: "barcode (live)", basis: "its name from Open Food Facts (not in our sample)"});
-  } catch {
-    if (mine === lookup) say("Couldn't reach Open Food Facts.", "No internet here? Type the product name in the Name tab instead.");
-  }
+    showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: GS.predictGrade(text, gm),
+                official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: GS.predictCategory(text, gm, cm), basis: "its name on Open Food Facts (not in our sample)"});
+  } catch { if (mine === lookup) loading("Couldn't reach Open Food Facts", "No internet here? Use 'Type a name' instead."); }
 }
+$("f-code").onsubmit = e => { e.preventDefault(); byCode($("q-code").value); };
+$("f-name").onsubmit = e => { e.preventDefault(); const v = $("q-name").value.trim(); if (v) byName(v); };
 
-// Camera scanning (ZXing). Browsers only allow the camera on https:// or localhost.
-let reader = null;
-function stopScan(){ try { reader && reader.reset(); } catch {} $("cam").hidden = true; $("cam-start").hidden = false; }
+// ---------- camera (ZXing). Browsers allow the camera only on https:// or localhost ----------
+let reader = null, scanning = false;
+function stopScan(){ scanning = false; try { reader && reader.reset(); } catch {} $("finder").classList.remove("live"); $("cam-video").hidden = true; }
 async function startScan(){
   const st = $("cam-status"); st.textContent = "";
-  if (!window.ZXing) { st.textContent = "The scanner library did not load: type the barcode instead."; return; }
-  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = "The camera needs this page on https:// or localhost: type the barcode instead."; return; }
+  if (scanning) { stopScan(); return; }
+  if (!window.ZXing) { st.textContent = "The scanner did not load: type the barcode instead."; return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = "The camera needs this page on https:// or localhost. Type the barcode instead."; return; }
   if (!reader) {
     const hints = new Map();
     hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.UPC_E]);
     reader = new ZXing.BrowserMultiFormatReader(hints);
   }
-  $("cam").hidden = false; $("cam-start").hidden = true;
+  scanning = true; $("finder").classList.add("live"); $("cam-video").hidden = false; st.textContent = "Point the camera at the barcode · tap the camera to stop";
   try {
     await reader.decodeFromConstraints({video: {facingMode: "environment"}}, $("cam-video"), res => {
-      if (!res) return;
-      stopScan();
+      if (!res || !scanning) return;
+      const code = res.getText(); stopScan();
       if (navigator.vibrate) navigator.vibrate(60);
-      $("q-code").value = res.getText(); st.textContent = "Scanned " + res.getText(); run();
+      st.textContent = "Scanned " + code; $("q-code").value = code; byCode(code);
     });
-  } catch (e) {
-    stopScan(); st.textContent = "Camera blocked or not available: allow camera access, or type the barcode.";
-  }
+  } catch { stopScan(); st.textContent = "Camera blocked or not available: allow camera access, or type the barcode."; }
 }
-$("cam-start").onclick = startScan;
-$("cam-stop").onclick = stopScan;
+$("finder").onclick = startScan;
+$("bars-art").innerHTML = [4,2,6,2,3,7,2,4,2,6,3,2,5,2,4,7,2,3].map(w => `<i style="width:${w}px"></i>`).join("");
+
+// ---------- recent / history / compare ----------
+const rowHTML = (h, i) => `<button class="row" type="button" data-i="${i}"><span class="tile ${h.sure ? "g-" + h.pred : "g-q"}">${h.sure ? h.pred : "?"}</span><span class="t"><b>${esc(h.name)}</b><span>${h.sure ? (h.kind === "code" && h.sub ? esc(h.sub.split(" · ")[0]) + " · " : "") + h.conf + "% confident" : "Not sure · probably " + esc(h.pred) + " or " + esc(h.second)}</span></span>${CHEVRON}</button>`;
+function bindRows(el){ const h = store.get("gs-history"); for (const b of el.querySelectorAll(".row")) b.onclick = () => { const x = h[+b.dataset.i]; x.kind === "code" ? byCode(x.q) : byName(x.q); }; }
+function renderRecent(){ const h = store.get("gs-history").slice(0,3); $("recent").innerHTML = h.length ? h.map(rowHTML).join("") : `<p class="empty">Nothing yet. Scan a barcode, or tap a demo product above.</p>`; bindRows($("recent")); }
+function renderHistory(){ const h = store.get("gs-history"); $("hist").innerHTML = h.length ? h.map(rowHTML).join("") : `<p class="empty">Nothing tried on this device yet.</p>`; bindRows($("hist")); }
+$("clear-hist").onclick = () => { store.set("gs-history", []); renderHistory(); };
 function compare(a, b){
-  const run = n => { const t = GS.nameText(n, ""); const p = GS.predictGrade(t, gm); const j = judge(p); remember("compare", n, j); return {n, p, j, cat: GS.predictCategory(t, gm, cm)}; };
+  const run = n => ({n, j: judge(GS.predictGrade(GS.nameText(n, ""), gm))});
   const A = run(a), B = run(b);
   let call;
   if (!A.j.sure || !B.j.sure) call = `At least one is "not sure", so we don't pick a winner.`;
   else if (A.j.pred === B.j.pred) call = `Same predicted grade (${A.j.pred}): no clear environmental difference.`;
-  else { const w = A.j.pred < B.j.pred ? A : B, l = w === A ? B : A; call = `${esc(w.n)} is likely the lower-impact choice (${w.j.pred} vs ${l.j.pred}).`; }
-  $("out").innerHTML = `<div class="cmp">` + [A,B].map(x => `<div class="mini"><p class="pname" style="font-size:22px">${esc(x.n)}</p>${scale(x.j)}<p class="verdict ${x.j.sure ? "" : "unsure"}" style="font-size:16px">${x.j.sure ? `Grade ${x.j.pred}, ${pct(x.j.conf)}` : `Not sure: ${x.j.pred} or ${x.j.second}, ${pct(x.j.conf)}`}</p><p class="why">Closest category: ${esc(x.cat)}</p></div>`).join("") + `</div><p class="callout" style="margin-top:14px">${call}</p>`;
+  else { const w = A.j.pred < B.j.pred ? A : B, l = w === A ? B : A; call = `<b>${esc(w.n)}</b> is likely the lower-impact choice (${w.j.pred} vs ${l.j.pred}).`; }
+  $("cmp-out").innerHTML = `<div class="mini">` + [A,B].map(x => `<div><b style="overflow-wrap:anywhere">${esc(x.n)}</b>${strip(x.j)}<span class="small ${x.j.sure ? "" : "soft"}">${x.j.sure ? `Grade ${x.j.pred}, ${pct(x.j.conf)}` : `Not sure: ${x.j.pred} or ${x.j.second}, ${pct(x.j.conf)}`}</span></div>`).join("") + `</div><p class="info" style="margin-top:10px">${call}</p>`;
 }
+$("f-cmp").onsubmit = e => { e.preventDefault(); const a = $("q-a").value.trim(), b = $("q-b").value.trim(); if (a && b) compare(a, b); };
 
-// Tabs and inputs
-const tabs = {name: ["t-name","p-name"], code: ["t-code","p-code"], cmp: ["t-cmp","p-cmp"]};
-let tab = "name";
-function setTab(t){ tab = t; if (t !== "code") stopScan(); for (const [k,[b,p]] of Object.entries(tabs)) { $(b).setAttribute("aria-selected", k===t); $(p).hidden = k!==t; } run(); }
-for (const k of Object.keys(tabs)) $(tabs[k][0]).onclick = () => setTab(k);
-function run(){
-  if (!gm) return;
-  if (tab === "name") { const v = $("q-name").value.trim(); if (v) byName(v); }
-  else if (tab === "code") { const v = $("q-code").value.trim(); if (v) byCode(v); }
-  else { const a = $("q-a").value.trim(), b = $("q-b").value.trim(); if (a && b) compare(a, b); }
-}
-let timer;
-for (const id of ["q-name","q-code","q-a","q-b"]) $(id).addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
-const chip = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; return b; };
-
-// Feedback (saved on this device; export as LOG.md rows or CSV)
+// ---------- feedback (saved on this device; export as LOG.md rows or CSV) ----------
 const segs = {"f-right": ["Yes","Partly","No"], "f-use": ["Yes","Maybe","No"]}, pick = {};
 for (const [id, opts] of Object.entries(segs)) for (const o of opts) {
   const b = document.createElement("button"); b.type = "button"; b.textContent = o; b.setAttribute("aria-pressed","false");
   b.onclick = () => { pick[id] = pick[id] === o ? "" : o; for (const x of $(id).children) x.setAttribute("aria-pressed", x.textContent === pick[id]); };
   $(id).appendChild(b);
 }
-const FB_COLS = [["team","Team"],["product","Product tried"],["looked","Grade shown, looked right?"],["stuck","Where they got stuck"],["use","Would you use it at the shelf?"],["change","What would you change first?"]];
+const FB = [["team","Team"],["product","Product tried"],["looked","Grade shown, looked right?"],["stuck","Where they got stuck"],["use","Would you use it at the shelf?"],["change","What would you change first?"]];
 function renderFeedback(){
   const rows = store.get("gs-feedback");
-  $("fbt").innerHTML = rows.length ? `<thead><tr>${FB_COLS.map(c=>`<th>${c[1]}</th>`).join("")}</tr></thead><tbody>` + rows.map(r=>`<tr>${FB_COLS.map(c=>`<td>${esc(r[c[0]])}</td>`).join("")}</tr>`).join("") + "</tbody>" : `<caption class="note" style="text-align:left">No feedback saved on this device yet.</caption>`;
+  $("fbt").innerHTML = rows.length ? `<thead><tr>${FB.map(c=>`<th>${c[1]}</th>`).join("")}</tr></thead><tbody>` + rows.map(r=>`<tr>${FB.map(c=>`<td>${esc(r[c[0]])}</td>`).join("")}</tr>`).join("") + `</tbody>` : "";
 }
 $("fb").addEventListener("submit", e => {
   e.preventDefault();
-  const shown = $("f-prod").value.trim() ? lastShown : "";
-  const row = {team: $("f-team").value.trim(), product: $("f-prod").value.trim(), looked: [shown, pick["f-right"]].filter(Boolean).join(", "), stuck: $("f-stuck").value.trim(), use: pick["f-use"] || "", change: $("f-change").value.trim(), time: new Date().toISOString()};
+  const row = {team: $("f-team").value.trim(), product: $("f-prod").value.trim(), looked: [$("f-prod").value.trim() ? lastShown : "", pick["f-right"]].filter(Boolean).join(", "), stuck: $("f-stuck").value.trim(), use: pick["f-use"] || "", change: $("f-change").value.trim(), time: new Date().toISOString()};
   if (!row.team && !row.product && !row.change) { $("f-status").textContent = "Add at least a team, a product or a comment."; return; }
   const rows = store.get("gs-feedback"); rows.push(row); store.set("gs-feedback", rows);
   for (const id of ["f-team","f-stuck","f-change"]) $(id).value = "";
   for (const id of Object.keys(segs)) { pick[id] = ""; for (const x of $(id).children) x.setAttribute("aria-pressed","false"); }
   $("f-status").textContent = `Saved (${rows.length} on this device).`; renderFeedback();
 });
+const csv = () => ["time," + FB.map(c=>c[0]).join(","), ...store.get("gs-feedback").map(r => [r.time, ...FB.map(c=>r[c[0]])].map(v => `"${String(v||"").replace(/"/g,'""')}"`).join(","))].join("\n");
 $("f-copy").onclick = async () => {
-  const md = store.get("gs-feedback").map(r => "| " + [...FB_COLS.map(c => (r[c[0]] || "").replace(/\|/g,"/")), ""].join(" | ") + " |").join("\n");
+  const md = store.get("gs-feedback").map(r => "| " + [...FB.map(c => (r[c[0]] || "").replace(/\|/g,"/")), ""].join(" | ") + " |").join("\n");
   try { await navigator.clipboard.writeText(md); $("f-status").textContent = "Copied: paste under the Expo feedback log table in LOG.md."; }
-  catch { $("f-status").textContent = "Copy was blocked here; select the table above instead."; }
+  catch { $("f-status").textContent = "Copy was blocked; use Download CSV instead."; }
 };
-(async () => {
-  const dl = await window.claude?.use?.("downloads").catch(() => null);
-  if (!dl) return;
-  $("f-dl").hidden = false;
-  $("f-dl").onclick = async () => {
-    const rows = store.get("gs-feedback");
-    const csv = ["time," + FB_COLS.map(c=>c[0]).join(","), ...rows.map(r => [r.time, ...FB_COLS.map(c=>r[c[0]])].map(v => `"${String(v||"").replace(/"/g,'""')}"`).join(","))].join("\n");
-    try { await dl.save({filename: "expo_feedback.csv", data: csv}); } catch { $("f-status").textContent = "Download was not saved."; }
-  };
-})();
-function renderHistory(){
-  const h = store.get("gs-history");
-  $("hist").innerHTML = h.length ? `<thead><tr><th>Time</th><th>How</th><th>Product</th><th>Shown</th><th>Confidence</th><th>Official</th></tr></thead><tbody>` + h.map(r=>`<tr><td class="num" style="text-align:left">${esc(r.time)}</td><td>${esc(r.source)}</td><td>${esc(r.product)}</td><td>${esc(r.shown)}</td><td class="num">${esc(r.conf)}</td><td>${esc(r.official)}</td></tr>`).join("") + "</tbody>" : `<caption class="note" style="text-align:left">Nothing yet.</caption>`;
-}
+$("f-dl").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv()], {type: "text/csv"})); a.download = "expo_feedback.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
 
+// ---------- about ----------
 function renderMeta(){
   const h = meta.metrics.category_hidden, c = meta.metrics.confidence;
-  $("figs").innerHTML = `<span class="fig"><b>${pct(h.name_to_grade.accuracy)}</b> exact from the name alone</span><span class="fig"><b>${pct(h.name_to_grade.within_one_grade)}</b> within one grade</span><span class="fig"><b>${pct(c.accuracy_when_sure)}</b> right when it shows a grade</span>`;
-  $("mtext").textContent = `Products with no category (the real case): ${meta.metrics.n_test.toLocaleString("en")} unseen Spanish products with a known grade.`;
-  $("stats").innerHTML = [["Guessing the most common grade", h.majority_class],["Keyword rule, no AI", h.name_keyword_rule],["Our name model", h.name_to_grade]].map(([l,m],i)=>`<div class="stat ${i===2?"us":""}"><b>${pct(m.accuracy)}</b><span>${l} · ${pct(m.within_one_grade)} within one</span></div>`).join("");
-  $("ctext").textContent = `We show a grade at ${pct(c.threshold)} confidence or more (${pct(c.share_shown_as_sure)} of products); then it is right ${pct(c.accuracy_when_sure)} of the time. Otherwise we say "not sure".`;
-  $("groups").innerHTML = meta.groups.map(g=>`<div class="bar" style="grid-template-columns:minmax(0,9em) minmax(0,1fr) 44px"><span>${esc(g.group)}</span><div class="track"><i style="width:${g.accuracy*100}%;background:var(--leaf)"></i></div><span class="num">${pct(g.accuracy)}</span></div>`).join("");
+  $("m-text").textContent = `Tested on ${meta.metrics.n_test.toLocaleString("en")} unseen Spanish products with a known grade, category hidden (the real case).`;
+  $("stats").innerHTML = [["Guessing", h.majority_class],["Keyword rule", h.name_keyword_rule],["Our model", h.name_to_grade]].map(([l,m],i)=>`<div class="stat ${i===2?"us":""}"><b>${pct(m.accuracy)}</b><span>${l} · ${pct(m.within_one_grade)} within one grade</span></div>`).join("");
+  $("c-text").textContent = `We show a grade at ${pct(c.threshold)} confidence or more (${pct(c.share_shown_as_sure)} of products); then it is right ${pct(c.accuracy_when_sure)} of the time. Otherwise we say "not sure".`;
+  $("groups").innerHTML = meta.groups.map(g=>`<div class="bar" style="grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 42px"><span class="small">${esc(g.group)}</span><div class="track"><i style="width:${g.accuracy*100}%;background:var(--leaf)"></i></div><span class="num">${pct(g.accuracy)}</span></div>`).join("");
 }
 
+// ---------- boot ----------
+const chip = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; return b; };
 async function boot(){
+  renderRecent();
   try {
     const get = f => fetch("data/" + f).then(r => { if (!r.ok) throw new Error(f); return r; });
     const [g, c, ib, wb, pr, sw, me] = await Promise.all([get("grade_model.json").then(r=>r.json()), get("cat_model.json").then(r=>r.json()), get("cat_idx.txt").then(r=>r.text()), get("cat_w.txt").then(r=>r.text()), get("products.json").then(r=>r.json()), get("swaps.json").then(r=>r.json()), get("meta.json").then(r=>r.json())]);
-    gm = g; cm = c; const bytes = b64 => Uint8Array.from(atob(b64.trim()), ch => ch.charCodeAt(0)).buffer;
-    cm.idx = new Uint16Array(bytes(ib)); cm.w = new Float32Array(bytes(wb)); T = gm.threshold;
+    const bytes = b64 => Uint8Array.from(atob(b64.trim()), ch => ch.charCodeAt(0)).buffer;
+    gm = g; cm = c; cm.idx = new Uint16Array(bytes(ib)); cm.w = new Float32Array(bytes(wb)); T = gm.threshold;
     products = new Map(pr.map(r => [r[0], r])); swaps = sw; meta = me;
-  } catch (e) {
-    $("out").innerHTML = `<div class="card"><p class="verdict">The model files did not load.</p><p class="why">Open this page through a web server (python -m http.server in web/), not as a file.</p></div>`; return;
+  } catch {
+    $("cam-status").textContent = "The model did not load. Open this page through a web server (python -m http.server -d web 8000).";
+    return;
   }
-  for (const n of EX_NAMES) $("ex-name").appendChild(chip(n, () => { $("q-name").value = n; run(); }));
-  for (const d of meta.demo) $("ex-code").appendChild(chip(d.product_name + (d.brands ? " · " + d.brands : ""), () => { $("q-code").value = d.code; run(); }));
-  for (const [a,b] of EX_CMP) $("ex-cmp").appendChild(chip(a + " vs " + b, () => { $("q-a").value = a; $("q-b").value = b; run(); }));
-  renderMeta(); renderFeedback(); renderHistory();
-  $("q-name").value = "Queso Burgos"; run();
+  for (const d of meta.demo) $("ex-code").appendChild(chip(d.product_name, () => { $("q-code").value = d.code; byCode(d.code); }));
+  for (const n of EX_NAMES) $("ex-name").appendChild(chip(n, () => { $("q-name").value = n; byName(n); }));
+  for (const [a,b] of EX_CMP) $("ex-cmp").appendChild(chip(a + " vs " + b, () => { $("q-a").value = a; $("q-b").value = b; compare(a, b); }));
+  renderMeta(); renderFeedback();
 }
 boot();
 }

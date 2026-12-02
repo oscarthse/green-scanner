@@ -340,3 +340,21 @@ Queso Burgos → D 82%, Bebida de avena → not sure C/B 51%, Gazpacho barcode �
 barcode (not in our sample, looked up live) → E 72%, official Green-Score E. Camera scanning not
 yet tested on a real device; phones need the site on HTTPS (Netlify), the laptop works on
 localhost.
+
+---
+
+## 2026-12-02 · Web app redesigned to match our phone mockup
+**Why:** the first browser version was a desktop page with tabs; our mockup (three phone screens:
+Scan, Confident result, Not sure) is how a shopper would actually use it at the shelf.
+**What we did:** rebuilt `web/index.html` as a phone-width app: Scan screen (camera viewfinder you
+tap to start, "Scan barcode | Type a name" switch, demo products, Recent list), Result screen
+(big grade tile with "Low impact"…"Very high impact", confidence pill, A–E strip, "How sure is the
+model?" bars with the 65% line, greener swap, "Scan another product"), Not-sure screen (dashed "?",
+"Probably C or B", the two candidates outlined, "Add full name" / "Scan instead"). History (with
+Compare) and "How good is it?" (with the feedback form) are tabs in the bottom menu. Logic, model
+files, camera scanning and live Open Food Facts lookup unchanged.
+**Result:** headless Chrome run of every path, no script errors: demo barcode Gazpacho → A 97%
+"Low impact"; typed "Bebida de avena" → not sure, C or B, 51%, swaps to three A-graded oat drinks;
+"Add full name" returns to the name field; Nutella (not in sample) → E 72%, official E; compare
+Leche entera vs Gazpacho → Gazpacho (A vs D); feedback saves. Camera still to be tested on a real
+phone over HTTPS.
