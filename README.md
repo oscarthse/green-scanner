@@ -25,6 +25,19 @@ python -m http.server -d web 8000   # open http://localhost:8000 (camera works o
 `web/` is a static site: deploy the folder to any HTTPS host (e.g. Netlify Drop) to scan with a phone.
 Phones only allow the camera on https:// pages.
 
+## Model v2 (full Open Food Facts export)
+
+```bash
+HF_TOKEN=hf_... python src/ingest.py hf      # full Spain export → data/off_es_full.parquet (10–30 min)
+cd src && python train.py --raw data/off_es_full.parquet --tag v2     --max-features 60000 --min-n 20 --calibrate --multilingual --require-name && cd ..
+python scripts/export_web.py --tag v2        # → web/data_v2/
+node scripts/parity_test.mjs v2              # browser must match Python
+python -m http.server -d web 8000            # compare http://localhost:8000 (v1) with /?data=v2
+```
+
+v2 writes `models/model_v2.joblib`, `data/products_v2.parquet`, `reports/v2/`, so v1 and the app keep
+working until you switch.
+
 Hand-checked set (Benchmark, set b): `python scripts/handcheck.py pick` writes 30 candidates to
 `eval/handcheck_candidates.csv`; check them by hand, save as `eval/handcheck.csv`, freeze it, then
 `python scripts/handcheck.py score`.

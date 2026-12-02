@@ -52,18 +52,24 @@
 
   function predictGrade(text, gm) {
     const x = tfidf(text, gm);
-    const p = gm.coef.map((row, k) => {
-      let s = gm.intercept[k];
-      for (const [j, v] of x) s += row[j] * v;
-      return 1 / (1 + Math.exp(-s));
+    const s = gm.coef.map((row, k) => {
+      let v = gm.intercept[k];
+      for (const [j, w] of x) v += row[j] * w;
+      return v;
     });
+    if (gm.temperature) {  // model v2: calibrated softmax(scores / T)
+      const z = s.map(v => v / gm.temperature), m = Math.max(...z);
+      const e = z.map(v => Math.exp(v - m)), sum = e.reduce((a, b) => a + b, 0);
+      return e.map(v => v / sum);
+    }
+    const p = s.map(v => 1 / (1 + Math.exp(-v)));  // model v1: one-vs-rest, normalised
     const sum = p.reduce((a, b) => a + b, 0);
     return sum > 0 ? p.map(v => v / sum) : p.map(() => 1 / p.length);
   }
 
-  // Pruned name -> category model (top weights per category; ~95% agreement)
+  // Pruned name -> category model (top weights per category), with its own TF-IDF vocabulary
   function predictCategory(text, gm, cm) {
-    const x = tfidf(text, gm);
+    const x = tfidf(text, cm.vocab ? cm : gm);  // the category model has its own vocabulary
     let best = -1, bestScore = -Infinity;
     for (let c = 0; c < cm.labels.length; c++) {
       let s = cm.intercept[c];

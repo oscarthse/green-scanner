@@ -1,10 +1,11 @@
-"""Pull the Spain subset of Open Food Facts (food) into data/off_es.parquet.
+"""Pull the Spain subset of Open Food Facts (food).
 
-Two sources, same output columns:
+Two sources:
   hf   the full Hugging Face parquet export, read remotely with DuckDB (needs
-       HF_TOKEN: anonymous requests get rate-limited, HTTP 429).
+       HF_TOKEN: anonymous requests get rate-limited, HTTP 429)
+       → data/off_es_full.parquet, with names in every language and ingredients text.
   api  a sample from the OFF search service (search.openfoodfacts.org), capped
-       at 10,000 hits per query. Used when HF_TOKEN is not set.
+       at 10,000 hits per query → data/off_es.parquet. Used when HF_TOKEN is not set.
 
 Usage: python src/ingest.py [hf|api]
 """
@@ -21,7 +22,8 @@ import pandas as pd
 HF_URL = "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/main/food.parquet"
 API_URL = "https://search.openfoodfacts.org/search"
 USER_AGENT = "GreenScanner-ESADE-student-project/0.1"
-OUT = Path(__file__).resolve().parent.parent / "data" / "off_es.parquet"
+OUT = Path(__file__).resolve().parent.parent / "data" / "off_es.parquet"            # api sample
+OUT_FULL = Path(__file__).resolve().parent.parent / "data" / "off_es_full.parquet"  # hf export
 
 COLUMNS = [
     "code", "product_name", "brands", "categories_tags", "food_groups_tags",
@@ -32,27 +34,48 @@ COLUMNS = [
 ]
 
 
-def from_hf() -> None:
+HF_SQL = """
+    COPY (
+        SELECT
+            code,
+            -- first non-empty Spanish name, else first non-empty name of any language
+            coalesce(
+                list_filter(product_name, lambda x: x.lang = 'es' AND x.text <> '')[1].text,
+                list_filter(product_name, lambda x: x.text <> '')[1].text
+            ) AS product_name,
+            -- every language's name (lang, text): extra training rows, so English and
+            -- French names are learned, not only translated
+            list_filter(product_name, lambda x: x.text IS NOT NULL AND x.text <> '') AS names,
+            coalesce(
+                list_filter(ingredients_text, lambda x: x.lang = 'es' AND x.text <> '')[1].text,
+                list_filter(ingredients_text, lambda x: x.text <> '')[1].text
+            ) AS ingredients_text,
+            {columns}
+        FROM read_parquet('{source}')
+        WHERE list_contains(countries_tags, 'en:spain')
+          AND NOT coalesce(obsolete, false)
+    ) TO '{out}' (FORMAT parquet)
+"""
+
+
+def from_hf(source: str | None = None, out: Path = OUT_FULL) -> None:
+    """Full Spain subset of the Hugging Face export → data/off_es_full.parquet.
+
+    Written to its own file so the 12.6k API sample (and the app trained on it) stays
+    untouched. Reads only the needed columns of the 7.75 GB file remotely; expect
+    10–30 minutes depending on the connection.
+    """
     import duckdb
 
     con = duckdb.connect()
-    con.sql("INSTALL httpfs; LOAD httpfs;")
-    con.sql(f"CREATE SECRET hf (TYPE huggingface, TOKEN '{os.environ['HF_TOKEN']}')")
-    con.sql(f"""
-        COPY (
-            SELECT
-                code,
-                -- first Spanish name, else first name of any language
-                coalesce(
-                    list_filter(product_name, lambda x: x.lang = 'es')[1].text,
-                    product_name[1].text
-                ) AS product_name,
-                {", ".join(COLUMNS[2:])}
-            FROM read_parquet('{HF_URL.replace("https://huggingface.co/", "hf://").replace("/resolve/main", "")}')
-            WHERE list_contains(countries_tags, 'en:spain')
-              AND NOT coalesce(obsolete, false)
-        ) TO '{OUT}' (FORMAT parquet)
-    """)
+    # show a progress bar in the terminal: the remote read is long and otherwise silent
+    con.sql("SET enable_progress_bar = true; SET enable_progress_bar_print = true")
+    if source is None:  # remote read needs the token; a local test file does not
+        print("reading the Hugging Face export remotely (10–30 min); a progress bar follows…", flush=True)
+        con.sql("INSTALL httpfs; LOAD httpfs;")
+        con.sql(f"CREATE SECRET hf (TYPE huggingface, TOKEN '{os.environ['HF_TOKEN']}')")
+        source = HF_URL.replace("https://huggingface.co/", "hf://").replace("/resolve/main", "")
+    con.sql(HF_SQL.format(columns=", ".join(COLUMNS[2:]), source=source, out=out))
 
 
 def search(query: str, pages: int) -> list[dict]:
@@ -137,8 +160,18 @@ def main() -> None:
     source = sys.argv[1] if len(sys.argv) > 1 else ("hf" if os.environ.get("HF_TOKEN") else "api")
     OUT.parent.mkdir(exist_ok=True)
     print(f"source: {source}")
-    from_hf() if source == "hf" else from_api()
-    print(f"wrote {len(pd.read_parquet(OUT)):,} Spanish products to {OUT}")
+    if source == "hf":
+        if not os.environ.get("HF_TOKEN"):
+            sys.exit("HF_TOKEN is not set: HF_TOKEN=hf_... python src/ingest.py hf")
+        t = time.time()
+        from_hf()
+        df = pd.read_parquet(OUT_FULL, columns=["code", "environmental_score_grade"])
+        graded = df["environmental_score_grade"].isin(["a-plus", "a", "b", "c", "d", "e", "f"]).sum()
+        print(f"wrote {len(df):,} Spanish products ({graded:,} with a Green-Score) to {OUT_FULL} "
+              f"in {(time.time() - t) / 60:.0f} min")
+    else:
+        from_api()
+        print(f"wrote {len(pd.read_parquet(OUT)):,} Spanish products to {OUT}")
 
 
 if __name__ == "__main__":

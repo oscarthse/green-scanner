@@ -317,7 +317,7 @@ function catCard(cat){
     <div style="display:flex;flex-wrap:wrap;gap:4px 12px">${GR.map((g,k) => `<span class="small"><b>${g}</b> ${c[k]} <span class="soft">(${Math.round(100*c[k]/n)}%)</span></span>`).join("")}</div></div>`;
 }
 let current = null, pendingCompare = null;
-function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why}){
+function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why, whyNote}){
   const j = judge(p);
   remember({kind, q, name, sub}, j);
   current = {key: kind + ":" + q, kind, q, name, sub, p, official: official || "", cat, j};
@@ -337,7 +337,7 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why}){
   $("r-body").innerHTML = `<p class="pname">${esc(name)}</p><p class="small soft" style="margin-top:4px">${esc(sub)}</p>
     <div class="card">${hero}${strip(j)}${unsureNote}<p class="info">${info}</p></div>
     <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ 65% cut-off</span></div>${bars(p)}</div>
-    ${whyCard(why, j)}
+    ${whyNote ? `<div class="card"><h2>Why this grade?</h2><p class="small soft">${whyNote}</p></div>` : whyCard(why, j)}
     ${catCard(cat)}
     ${swapCard(cat, official || j.pred, name)}
     <div class="cta">${tools}${cta}<p class="foot">When we show a grade, it matches the official one ${meta ? pct(meta.metrics.confidence.accuracy_when_sure) : "84%"} of the time.</p></div>`;
@@ -409,12 +409,24 @@ async function byCode(raw){
   const mine = ++lookup;
   loading("Looking this barcode up…", `Barcode ${code} is not in our 12.6k sample, so we ask Open Food Facts for its name.`);
   try {
-    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,environmental_score_grade,ecoscore_grade`);
+    const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,categories_tags,environmental_score_grade,ecoscore_grade`);
     const d = await res.json();
     if (mine !== lookup) return;
     const p = d.product || {}, name = (p.product_name_es || p.product_name || "").trim(), brand = String(p.brands || "").split(",")[0].trim();
     if (!name) { loading("Not found on Open Food Facts", "Use 'Type a name' instead: it works for any product."); return; }
     const es = GS.toSpanish(name, voc), text = GS.nameText(es, brand);
+    // Open Food Facts has a category we know: use the real grades of that category in our data
+    // (the category rule: 74.7% exact vs 66% for the name alone, on our test set)
+    const known = (p.categories_tags || []).map(t => String(t).split(":").pop()).filter(c => catGrades[c] && catGrades[c].reduce((a, b) => a + b, 0) >= 5);
+    if (known.length) {
+      const total = c => catGrades[c].reduce((a, b) => a + b, 0);
+      const best = known.reduce((a, b) => total(b) < total(a) ? b : a);  // most specific = fewest products
+      const n = total(best), probs = catGrades[best].map(v => v / n);
+      showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: probs,
+                  official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: best, basis: `its Open Food Facts category (${best})`,
+                  whyNote: `Open Food Facts lists this product as <b>${esc(best)}</b>. Among the ${n.toLocaleString("en")} scored products in that category in our data, the grades are split as in the bars above, so the most common one is our prediction (the category rule, 74.7% exact on our test set).`});
+      return;
+    }
     showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: GS.predictGrade(text, gm),
                 official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: GS.predictCategory(text, gm, cm), basis: "its name on Open Food Facts (not in our sample)", why: text,
                 readAs: es !== name.toLowerCase().trim() ? es : ""});
@@ -514,7 +526,8 @@ $("f-dl").onclick = () => { const a = document.createElement("a"); a.href = URL.
 // ---------- about ----------
 function renderMeta(){
   const h = meta.metrics.category_hidden, c = meta.metrics.confidence;
-  $("m-text").textContent = `Tested on ${meta.metrics.n_test.toLocaleString("en")} unseen Spanish products with a known grade, category hidden (the real case).`;
+  const ver = meta.metrics.tag && meta.metrics.tag !== "v1" ? `Model ${meta.metrics.tag}. ` : "";
+  $("m-text").textContent = ver + `Tested on ${meta.metrics.n_test.toLocaleString("en")} unseen Spanish products with a known grade, category hidden (the real case).`;
   $("stats").innerHTML = [["Guessing", h.majority_class],["Keyword rule", h.name_keyword_rule],["Our model", h.name_to_grade]].map(([l,m],i)=>`<div class="stat ${i===2?"us":""}"><b>${pct(m.accuracy)}</b><span>${l} · ${pct(m.within_one_grade)} within one grade</span></div>`).join("");
   $("c-text").textContent = `We show a grade at ${pct(c.threshold)} confidence or more (${pct(c.share_shown_as_sure)} of products); then it is right ${pct(c.accuracy_when_sure)} of the time. Otherwise we say "not sure".`;
   $("groups").innerHTML = meta.groups.map(g=>`<div class="bar" style="grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 42px"><span class="small">${esc(g.group)}</span><div class="track"><i style="width:${g.accuracy*100}%;background:var(--leaf)"></i></div><span class="num">${pct(g.accuracy)}</span></div>`).join("");
@@ -548,10 +561,11 @@ window.__startTour = startTour;
 
 // ---------- boot ----------
 const chip = (label, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = fn; return b; };
+const DATA_DIR = (() => { const d = new URLSearchParams(location.search).get("data"); return d && /^[a-z0-9]+$/i.test(d) ? "data_" + d + "/" : "data/"; })();
 async function boot(){
   renderRecent();
   try {
-    const get = f => fetch("data/" + f).then(r => { if (!r.ok) throw new Error(f); return r; });
+    const get = f => fetch(DATA_DIR + f).then(r => { if (!r.ok) throw new Error(f); return r; });
     const [g, c, ib, wb, pr, sw, me, vo, cg] = await Promise.all([get("grade_model.json").then(r=>r.json()), get("cat_model.json").then(r=>r.json()), get("cat_idx.txt").then(r=>r.text()), get("cat_w.txt").then(r=>r.text()), get("products.json").then(r=>r.json()), get("swaps.json").then(r=>r.json()), get("meta.json").then(r=>r.json()), get("en_es.json").then(r=>r.json()), get("cat_grades.json").then(r=>r.json())]);
     const bytes = b64 => Uint8Array.from(atob(b64.trim()), ch => ch.charCodeAt(0)).buffer;
     gm = g; cm = c; cm.idx = new Uint16Array(bytes(ib)); cm.w = new Float32Array(bytes(wb)); T = gm.threshold;

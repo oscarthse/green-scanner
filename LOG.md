@@ -431,3 +431,28 @@ scanner (types digits quickly, then Enter) works anywhere outside a text field.
 simulated scanner keystrokes for 8436556380419 open Gazpacho A 97%; the tour shows Gazpacho, then
 Chicken breast after 7 s, stops on a tap, and history stays at 1 entry. Camera picker and torch
 need a real camera: still to test on the demo laptop.
+
+---
+
+## 2026-12-02 · Model v2 pipeline prepared (full export, multilingual names, calibration)
+**Why:** v1 learns from a 12.6k sample balanced by hand (2,000 per grade), mostly Spanish names,
+with uncalibrated confidence; products looked up live were graded from their name even when Open
+Food Facts gives their category.
+**What we did:** `src/ingest.py hf` now writes the full Spain export to its own file
+(`data/off_es_full.parquet`) with every language's name and the ingredients text (query
+dry-run on a local file with the same schema; all 20 columns checked against the published
+schema). `src/train.py` gained options for v2: `--multilingual` (each training product's names in
+every language become training rows; the split is made on products first, and an English-names
+test is reported), `--calibrate` (softmax at a temperature fitted on out-of-fold training scores;
+calibration error reported before/after), `--max-features`, `--min-n`, `--require-name`, `--tag`
+(v2 writes `model_v2.joblib`, `products_v2.parquet`, `reports/v2/`, `web/data_v2/`). The web app
+loads v2 with `?data=v2`, and a barcode looked up live whose Open Food Facts category we know is now
+graded from that category's real grades (category rule) instead of its name.
+**Result:** retraining v1 with the new code reproduces every v1 number exactly. The v2 path runs end
+to end on test data; real v2 numbers come after the full download. Found and fixed on the way:
+(1) the browser category model reused the grade model's vocabulary; on v1 the two vocabularies
+are identical, so it agreed 95.2% and the bug was hidden, but on v2-shaped data it agreed 1.3%;
+it now has its own vocabulary (v1 still 95.2%, v2 test path 93.9%) and the parity test fails
+below 90%. (2) `CategoryRule.predict` and `food_group` crashed on products with no known category
+(pandas NaN is truthy); never triggered with v1 settings. Live Nutella now: category
+chocolate-spreads (29 products) → not sure, E or D, 59%.

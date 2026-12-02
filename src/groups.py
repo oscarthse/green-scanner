@@ -17,7 +17,7 @@ GROUP_KEYWORDS = [
 
 
 def food_group(category: str | None) -> str:
-    if not category:
+    if not isinstance(category, str) or not category:  # None or pandas NaN
         return "other"
     c = category.split(":", 1)[-1]
     for group, keys in GROUP_KEYWORDS:

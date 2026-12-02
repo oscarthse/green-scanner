@@ -31,7 +31,8 @@ class CategoryRule:
 
     def predict(self, df: pd.DataFrame) -> np.ndarray:
         cats = df["categories_tags"].map(self.category)
-        return np.array([self.mode[c] if c else self.fallback for c in cats])
+        # pandas turns a missing category into NaN, which is truthy: test for a real string
+        return np.array([self.mode[c] if isinstance(c, str) else self.fallback for c in cats])
 
 
 # Keyword lists for the honest "three-condition rule" when a product has no

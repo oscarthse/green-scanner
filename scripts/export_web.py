@@ -1,6 +1,7 @@
 """Export the trained models and product table for the browser app in web/.
 
-  python scripts/export_web.py   → web/data/*
+  python scripts/export_web.py              → web/data/*     (model v1)
+  python scripts/export_web.py --tag v2     → web/data_v2/*  (model v2; open the app with ?data=v2)
 
 The name → grade model (TF-IDF char n-grams + SGD logistic) is exported in full,
 so the browser reproduces it exactly (checked by scripts/parity_test.mjs).
@@ -25,7 +26,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from name_model import name_text  # noqa: E402
 
-OUT = ROOT / "web" / "data"
+OUT = ROOT / "web" / "data"      # --tag v2 → web/data_v2
+REPORTS = ROOT / "reports"       # --tag v2 → reports/v2
+SFX = ""                         # --tag v2 → "_v2" (models/model_v2.joblib, data/products_v2.parquet)
 TOP_K = 800          # weights kept per category in the pruned category model
 SWAPS_PER_CAT = 12   # better-graded candidates kept per category
 
@@ -48,11 +51,17 @@ def export_grade_model(bundle) -> None:
         "idf": [r(v) for v in vec.idf_],
         "coef": [[r(v) for v in row] for row in sgd.coef_],
         "intercept": [r(v) for v in sgd.intercept_],
+        # v2: probabilities = softmax(scores / temperature); absent = one-vs-rest as in v1
+        "temperature": getattr(bundle["name_to_grade"], "temperature", None),
     }, (OUT / "grade_model.json").open("w", encoding="utf-8"), ensure_ascii=False)
 
 
 def export_category_model(bundle) -> None:
-    sgd = bundle["name_to_category"].clf.steps[1][1]
+    vec, sgd = bundle["name_to_category"].clf.steps[0][1], bundle["name_to_category"].clf.steps[1][1]
+    cat_vocab = [None] * len(vec.vocabulary_)
+    for gram, i in vec.vocabulary_.items():
+        cat_vocab[i] = gram
+    assert len(cat_vocab) < 65536, "category vocabulary too big for uint16 indices: lower --max-features"
     idx, w, offsets = [], [], [0]
     for row in sgd.coef_:
         top = np.argsort(-np.abs(row))[:TOP_K]
@@ -63,8 +72,11 @@ def export_category_model(bundle) -> None:
     # base64 text: the artifact host serves no raw binary files
     (OUT / "cat_idx.txt").write_text(base64.b64encode(np.concatenate(idx).tobytes()).decode())
     (OUT / "cat_w.txt").write_text(base64.b64encode(np.concatenate(w).astype("<f4").tobytes()).decode())
+    # its OWN vocabulary and idf: it is fitted on a different set of names than the grade model
     json.dump({"labels": [c.split(":", 1)[-1] for c in sgd.classes_],
-               "intercept": [r(v) for v in sgd.intercept_], "offsets": offsets},
+               "intercept": [r(v) for v in sgd.intercept_], "offsets": offsets,
+               "ngram_range": list(vec.get_params()["ngram_range"]), "vocab": cat_vocab,
+               "idf": [r(v) for v in vec.idf_]},
               (OUT / "cat_model.json").open("w", encoding="utf-8"), ensure_ascii=False)
 
 
@@ -118,9 +130,9 @@ def export_cat_grades(bundle, products: pd.DataFrame) -> None:
 
 
 def export_meta(products: pd.DataFrame) -> None:
-    metrics = json.loads((ROOT / "reports" / "metrics.json").read_text())
-    groups = pd.read_csv(ROOT / "reports" / "error_by_group.csv")
-    demo = pd.read_csv(ROOT / "reports" / "demo_barcodes.csv", dtype={"code": str})
+    metrics = json.loads((REPORTS / "metrics.json").read_text())
+    groups = pd.read_csv(REPORTS / "error_by_group.csv")
+    demo = pd.read_csv(REPORTS / "demo_barcodes.csv", dtype={"code": str})
     json.dump({"metrics": metrics, "groups": groups.to_dict("records"),
                "demo": demo[["code", "product_name", "brands"]].fillna("").to_dict("records"),
                "n_products": int(len(products))},
@@ -134,7 +146,7 @@ def export_parity_sample(bundle, products: pd.DataFrame) -> None:
     cats = bundle["name_to_category"].predict_category(s)
     json.dump([{"text": t, "proba": [float(v) for v in p], "cat": c.split(":", 1)[-1]}
                for t, p, c in zip(name_text(s), proba, cats)],
-              (ROOT / "data" / "parity_sample.json").open("w", encoding="utf-8"),
+              (ROOT / "data" / f"parity_sample{SFX}.json").open("w", encoding="utf-8"),
               ensure_ascii=False)
 
 
@@ -152,9 +164,13 @@ def export_vocab() -> None:
 
 
 def main() -> None:
+    global OUT, REPORTS, SFX
+    if "--tag" in sys.argv:  # python scripts/export_web.py --tag v2
+        tag = sys.argv[sys.argv.index("--tag") + 1]
+        OUT, REPORTS, SFX = ROOT / "web" / f"data_{tag}", ROOT / "reports" / tag, f"_{tag}"
     OUT.mkdir(parents=True, exist_ok=True)
-    bundle = joblib.load(ROOT / "models" / "model.joblib")
-    products = pd.read_parquet(ROOT / "data" / "products.parquet").set_index("code")
+    bundle = joblib.load(ROOT / "models" / f"model{SFX}.joblib")
+    products = pd.read_parquet(ROOT / "data" / f"products{SFX}.parquet").set_index("code")
     export_grade_model(bundle)
     export_category_model(bundle)
     export_products(bundle, products)
