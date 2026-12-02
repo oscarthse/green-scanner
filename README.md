@@ -25,11 +25,16 @@ python -m http.server -d web 8000   # open http://localhost:8000 (camera works o
 `web/` is a static site: deploy the folder to any HTTPS host (e.g. Netlify Drop) to scan with a phone.
 Phones only allow the camera on https:// pages.
 
+Offline and installable: open the app once (on Wi-Fi), wait for "Offline: model and data saved on this
+device" in How good? › Stand settings, then it works with no signal. Install it from Chrome's address
+bar (install icon) on the laptop; on a phone this needs the site on HTTPS. After a re-export, bump
+`CACHE` in `web/sw.js` and in `saveDataOffline()` in `web/index.html` so devices fetch the new data.
+
 ## Model v2 (full Open Food Facts export)
 
 ```bash
 HF_TOKEN=hf_... python src/ingest.py hf      # full Spain export → data/off_es_full.parquet (10–30 min)
-cd src && python train.py --raw data/off_es_full.parquet --tag v2     --max-features 60000 --min-n 20 --calibrate --multilingual --require-name && cd ..
+cd src && python train.py --raw data/off_es_full.parquet --tag v2     --max-features 60000 --min-n 20 --multilingual --require-name --words --alpha 3e-6 && cd ..
 python scripts/export_web.py --tag v2        # → web/data_v2/
 node scripts/parity_test.mjs v2              # browser must match Python
 python -m http.server -d web 8000            # compare http://localhost:8000 (v1) with /?data=v2

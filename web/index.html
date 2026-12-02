@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#f5f8f3">
 <meta name="description" content="Predicts an A–E environmental grade for food sold in Spain that has no Green-Score.">
 <title>Green Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
 @font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(vendor/fonts/inter-latin-400-normal.woff2) format("woff2")}
 @font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(vendor/fonts/inter-latin-500-normal.woff2) format("woff2")}
@@ -126,6 +129,14 @@ th{color:var(--soft);font-weight:600}
 a{color:var(--leaf)}
 .tour{position:sticky;top:0;z-index:5;background:var(--ink);color:#fff;text-align:center;font-size:14px;font-weight:600;padding:10px 16px}
 .tour[hidden]{display:none}
+.offline{background:#fdf0dc;color:#7a4300;font-size:13px;font-weight:600;text-align:center;padding:8px 16px}
+.offline[hidden]{display:none}
+.store{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;color:var(--soft)}
+.store select{flex:none;width:auto;padding:6px 10px;font-size:14px}
+.badge{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#e3f2e8;color:var(--leafd);margin-top:3px}
+.badge.other{background:var(--tint);color:var(--soft)}
+.trend{display:grid;gap:8px}
+.trend .bar{grid-template-columns:4.2em minmax(0,1fr) 3.4em}
 .camtools{display:flex;gap:8px;margin-top:8px}
 .camtools[hidden]{display:none}
 select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink);flex:1}
@@ -135,6 +146,7 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
 </head>
 <body>
 <div class="app">
+<div class="offline" id="offline" hidden>Offline: everything works except looking up brand-new barcodes</div>
 <div class="tour" id="tour" hidden>Demo tour · tap anywhere to try it yourself</div>
 
 <!-- 1 · Scan -->
@@ -145,6 +157,13 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
   </div>
   <h1>Scan a product</h1>
   <p class="lede">An A–E environmental grade for food sold in Spain, even when the pack shows none.</p>
+  <label class="store" for="store">Shopping at
+    <select id="store">
+      <option value="">any supermarket</option><option value="mercadona">Mercadona</option><option value="carrefour">Carrefour</option>
+      <option value="dia">Dia</option><option value="lidl">Lidl</option><option value="eroski">Eroski</option><option value="alcampo">Alcampo</option>
+      <option value="consum">Consum</option><option value="aldi">Aldi</option><option value="bonarea">bonÀrea</option>
+      <option value="elcorteingles">El Corte Inglés</option><option value="bonpreu">Bonpreu</option>
+    </select></label>
   <div class="switch" role="group" aria-label="How to find the product">
     <button type="button" id="m-code" aria-pressed="true">Scan barcode</button>
     <button type="button" id="m-name" aria-pressed="false">Type a name</button>
@@ -188,9 +207,11 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
 </section>
 
 <!-- History + compare -->
-<section class="view" id="v-history" aria-label="History" hidden>
-  <h1>History</h1>
-  <p class="lede">Everything tried on this device.</p>
+<section class="view" id="v-history" aria-label="You" hidden>
+  <h1>Your footprint</h1>
+  <p class="lede">Saved shopping trips, on this device only.</p>
+  <div id="footprint"></div>
+  <h2 style="margin-top:22px">Recently checked</h2>
   <div class="list" id="hist" style="margin-top:16px"></div>
   <div class="card">
     <h2>Compare two products</h2>
@@ -214,6 +235,7 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
     <h2>Stand settings</h2>
     <label class="toggle" for="set-tour"><span>Idle demo tour<br><span class="small soft" style="font-weight:400">After 45 s without a touch, the app shows example products on its own. Tours are not saved to history.</span></span><input type="checkbox" id="set-tour"></label>
     <p class="small soft">A handheld USB barcode scanner works anywhere in the app: just scan.</p>
+    <p class="small" id="offline-ready" style="font-weight:600">Offline: not saved on this device yet (open the app once on Wi-Fi).</p>
   </div>
   <div class="card">
     <h2>Visitor feedback</h2>
@@ -236,7 +258,7 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
 <nav class="tabs" id="tabs" aria-label="Main">
   <button type="button" data-go="scan" aria-current="page"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>Scan</button>
   <button type="button" data-go="basket"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18l-2 13H5L3 6Z"/><path d="M8 6a4 4 0 0 1 8 0"/></svg><span>Basket<span id="bcount" style="font-weight:700"></span></span></button>
-  <button type="button" data-go="history"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>History</button>
+  <button type="button" data-go="history"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>You</button>
   <button type="button" data-go="about"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20v-6M6 20V10M18 20V4"/></svg>How good?</button>
 </nav>
 </div>
@@ -267,7 +289,7 @@ function go(view){
   for (const b of $("tabs").children) { if (b.dataset.go === view) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current"); }
   if (view !== "scan") stopScan();
   if (view === "scan") renderRecent();
-  if (view === "history") renderHistory();
+  if (view === "history") { renderHistory(); renderFootprint(); }
   if (view === "basket") renderBasket();
   window.scrollTo(0, 0);
 }
@@ -284,10 +306,31 @@ function judge(p){
 const strip = j => `<div class="strip" role="img" aria-label="${j.sure ? "Grade " + j.pred : "Not sure, " + j.pred + " or " + j.second}">` +
   GR.map(g => `<div class="g-${g} ${j.sure && g===j.pred ? "on" : (!j.sure && (g===j.pred||g===j.second) ? "maybe" : "")}">${g}</div>`).join("") + `</div>`;
 const bars = p => `<div class="bars">` + GR.map((g,k)=>`<div class="bar"><b>${g}</b><div class="track"><i class="g-${g}" style="width:${(p[k]*100).toFixed(1)}%"></i><span class="cut" style="left:${T*100}%"></span></div><span class="num">${pct(p[k])}</span></div>`).join("") + `</div>`;
+// Greener swaps: real scored products in the same category with a better OFFICIAL grade,
+// most similar name first (cosine of the model's own letter-fragment TF-IDF vectors),
+// then the better grade. Similarity keeps "queso fresco" ahead of "tapas de queso".
+// With a supermarket chosen, that shop's own-brand swaps come first: they are sold there.
+const STORE_NAMES = {mercadona: "Mercadona", carrefour: "Carrefour", dia: "Dia", lidl: "Lidl", eroski: "Eroski", alcampo: "Alcampo",
+  consum: "Consum", aldi: "Aldi", bonarea: "bonÀrea", elcorteingles: "El Corte Inglés", bonpreu: "Bonpreu"};
+const myStore = () => { try { return localStorage.getItem("gs-store") || ""; } catch { return ""; } };
+function rankedSwaps(cat, ref, name, n){
+  const q = GS.tfidf(GS.nameText(GS.toSpanish(name, voc), ""), gm), lower = name.toLowerCase().trim();
+  const cos = s => { const v = GS.tfidf(GS.nameText(s[0], ""), gm); let d = 0; for (const [j, w] of q) { const u = v.get(j); if (u) d += u * w; } return d; };
+  const ranked = (swaps[cat] || []).filter(s => s[2] < ref && s[0].toLowerCase().trim() !== lower)
+    .map(s => ({s, sim: cos(s)})).sort((a, b) => b.sim - a.sim || (a.s[2] < b.s[2] ? -1 : 1)).map(x => x.s);
+  const st = myStore();
+  if (!st) return ranked.slice(0, n);
+  return [...ranked.filter(s => s[3] === st), ...ranked.filter(s => s[3] !== st)].slice(0, n);
+}
+function storeBadge(s){
+  const st = myStore();
+  if (!st) return s[3] ? `<br><span class="badge other">Own brand of ${esc(STORE_NAMES[s[3]] || s[3])}</span>` : "";
+  return s[3] === st ? `<br><span class="badge">Sold at ${esc(STORE_NAMES[st])}</span>` : `<br><span class="badge other">Other brand: may not be stocked here</span>`;
+}
 function swapCard(cat, ref, name){
-  const list = (swaps[cat] || []).filter(s => s[2] < ref && s[0].toLowerCase() !== name.toLowerCase()).slice(0,3);
-  return `<div class="card"><div><h2>Greener swap</h2><p class="small soft" style="margin-top:2px">Real products in <b>${esc(cat)}</b> with a better official grade than ${ref}.</p></div>` +
-    (list.length ? list.map(s => `<div class="swap"><span class="tile g-${s[2]}">${s[2]}</span><span class="small"><b style="font-size:15px">${esc(s[0])}</b>${s[1] ? `<br><span class="soft">${esc(s[1])}</span>` : ""}</span></div>`).join("")
+  const list = rankedSwaps(cat, ref, name, 3);
+  return `<div class="card"><div><h2>Greener swap</h2><p class="small soft" style="margin-top:2px">Real products in <b>${esc(cat)}</b> with a better official grade than ${ref}, most similar first${myStore() ? `; ${esc(STORE_NAMES[myStore()])} own brands first` : ""}.</p></div>` +
+    (list.length ? list.map(s => `<div class="swap"><span class="tile g-${s[2]}">${s[2]}</span><span class="small"><b style="font-size:15px">${esc(s[0])}</b>${s[1] ? `<br><span class="soft">${esc(s[1])}</span>` : ""}${storeBadge(s)}</span></div>`).join("")
                  : `<p class="small soft">None in our sample: already among the best graded in its category, or nothing better is listed.</p>`) + `</div>`;
 }
 let touring = false;
@@ -355,7 +398,7 @@ function toggleBasket(c){
   store.set("gs-basket", bk); renderCount();
 }
 function renderCount(){ const n = store.get("gs-basket").length; $("bcount").textContent = n ? " (" + n + ")" : ""; }
-function bestSwap(b){ return (swaps[b.cat] || []).find(x => x[2] < gradeOf(b) && x[0].toLowerCase() !== b.name.toLowerCase()) || null; }
+function bestSwap(b){ return rankedSwaps(b.cat, gradeOf(b), b.name, 1)[0] || null; }
 function avgGrade(list){ return GR[Math.round(list.reduce((a, g) => a + GR.indexOf(g), 0) / list.length)]; }
 function renderBasket(){
   const bk = store.get("gs-basket");
@@ -369,9 +412,10 @@ function renderBasket(){
     <div style="display:flex;height:22px;border-radius:7px;overflow:hidden">${GR.map((g,k) => counts[k] ? `<div class="g-${g}" style="flex:${counts[k]};display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700">${g}×${counts[k]}</div>` : "").join("")}</div>
     <p class="info">Score ${s1.toFixed(1)} on a 0 (all A) to 4 (all E) scale. ${nSw ? `With the ${nSw} swap${nSw > 1 ? "s" : ""} below it drops to <b>${s2.toFixed(1)}</b>${avg2 < avg ? `, a <b>${avg2}</b> basket` : ""}.` : "No better-graded swap in our data for these products."}</p></div>
     <div class="list" style="margin-top:14px">${bk.map((b, i) => { const s = bestSwap(b), g = gradeOf(b), shown = b.sure || b.official; return `<div class="row" style="align-items:flex-start"><span class="tile ${shown ? "g-" + g : "g-q"}">${shown ? g : "?"}</span><span class="t"><b>${esc(b.name)}</b><span>${b.official ? "Official grade" : b.sure ? "Predicted" : "Not sure, probably " + b.pred}</span>${s ? `<span style="color:var(--leaf);font-weight:600">Swap → ${esc(s[0])} (${s[2]})</span>` : ""}</span><button class="icon" type="button" data-rm="${i}" aria-label="Remove ${esc(b.name)}" style="width:36px;height:36px">×</button></div>`; }).join("")}</div>
-    <button class="btn ghost" type="button" id="clear-basket" style="margin-top:14px;width:100%">Empty basket</button>`;
+    <div class="two" style="margin-top:14px"><button class="btn ghost" type="button" id="clear-basket">Empty basket</button><button class="btn" type="button" id="save-trip">Save this trip</button></div>`;
   for (const b of $("basket").querySelectorAll("[data-rm]")) b.onclick = () => { const k = store.get("gs-basket"); k.splice(+b.dataset.rm, 1); store.set("gs-basket", k); renderCount(); renderBasket(); };
   $("clear-basket").onclick = () => { store.set("gs-basket", []); renderCount(); renderBasket(); };
+  $("save-trip").onclick = () => { saveTrip(store.get("gs-basket")); store.set("gs-basket", []); renderCount(); go("history"); };
 }
 function verdict(A, B){
   const ga = A.official || (A.j.sure ? A.j.pred : ""), gb = B.official || (B.j.sure ? B.j.pred : "");
@@ -539,6 +583,58 @@ function renderMeta(){
 }
 
 
+
+// ---------- your footprint: saved trips on this device ----------
+function saveTrip(items, date){
+  if (!items.length) return;
+  const trips = store.get("gs-trips");
+  trips.push({date: date || new Date().toISOString(), items: items.map(b => ({name: b.name, grade: gradeOf(b), sure: !!(b.sure || b.official), cat: b.cat, kind: b.kind, q: b.q}))});
+  store.set("gs-trips", trips);
+}
+const SAMPLE = [["Leche entera", "Pan de molde", "Gazpacho", "Queso Burgos", "Café molido", "Chorizo picante"],
+  ["Leche entera", "Yogur natural", "Pechuga de pollo", "Lentejas cocidas", "Galletas maría"],
+  ["Leche entera", "Café molido", "Queso Burgos", "Zumo de naranja", "Pan de molde", "Patatas fritas"],
+  ["Bebida de avena", "Gazpacho", "Pechuga de pollo", "Lentejas cocidas", "Pan de molde"],
+  ["Bebida de avena", "Café molido", "Yogur natural", "Gazpacho", "Galletas maría", "Arroz redondo"]];
+function addSampleTrips(){
+  const now = new Date();
+  SAMPLE.forEach((names, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - (SAMPLE.length - 1 - i), 12);
+    saveTrip(names.map(n => { const t = GS.nameText(GS.toSpanish(n, voc), ""), j = judge(GS.predictGrade(t, gm));
+      return {name: n, pred: j.pred, sure: j.sure, official: "", cat: GS.predictCategory(t, gm, cm), kind: "name", q: n}; }), d.toISOString());
+  });
+  try { localStorage.setItem("gs-sample", "1"); } catch {}
+}
+function renderFootprint(){
+  const trips = store.get("gs-trips"), el = $("footprint");
+  if (!trips.length) {
+    el.innerHTML = `<p class="empty">No saved trips yet. Add products to the basket, then tap “Save this trip”.</p>
+      <button class="btn ghost" type="button" id="sample-trips" style="margin-top:10px;width:100%">Add sample trips (demo)</button>`;
+    $("sample-trips").onclick = () => { addSampleTrips(); renderFootprint(); };
+    return;
+  }
+  const items = trips.flatMap(t => t.items.map(x => ({...x, month: t.date.slice(0, 7)})));
+  const months = [...new Set(items.map(x => x.month))].sort().slice(-6);
+  const score = l => l.reduce((a, x) => a + GR.indexOf(x.grade), 0) / l.length;
+  const label = m => new Date(m + "-15").toLocaleDateString("en", {month: "short", year: "2-digit"});
+  const rows = months.map(m => { const l = items.filter(x => x.month === m), sc = score(l), g = GR[Math.round(sc)];
+    return `<div class="bar"><span class="small">${label(m)}</span><div class="track" style="height:14px"><i class="g-${g}" style="height:14px;width:${Math.max(4, 100 * (4 - sc) / 4).toFixed(0)}%"></i></div><span class="num"><b>${g}</b> ${sc.toFixed(1)}</span></div>`; }).join("");
+  const first = score(items.filter(x => x.month === months[0])), last = score(items.filter(x => x.month === months[months.length - 1]));
+  const trend = months.length < 2 ? "" : last < first - 0.05 ? `Greener: your score fell from ${first.toFixed(1)} to ${last.toFixed(1)}.` : last > first + 0.05 ? `Less green: your score rose from ${first.toFixed(1)} to ${last.toFixed(1)}.` : "About the same as before.";
+  const byName = {};
+  for (const x of items) { const k = x.name.toLowerCase(); (byName[k] = byName[k] || {...x, n: 0}).n++; }
+  let regular = Object.values(byName).filter(x => x.n >= 2);
+  if (!regular.length) regular = Object.values(byName);
+  regular = regular.sort((a, b) => GR.indexOf(b.grade) - GR.indexOf(a.grade) || b.n - a.n).slice(0, 5);
+  const sample = (() => { try { return localStorage.getItem("gs-sample") === "1"; } catch { return false; } })();
+  el.innerHTML = `<div class="card"><div><h2>Basket score by month</h2><p class="small soft" style="margin-top:2px">0 = all A, 4 = all E; longer bar = greener. ${trips.length} trips, ${items.length} products${sample ? " (includes sample trips)" : ""}.</p></div>
+      <div class="trend">${rows}</div>${trend ? `<p class="info">${trend}</p>` : ""}</div>
+    <div class="card"><h2>Your highest-impact regular buys</h2><div class="list">${regular.map(x => { const sw = bestSwap({name: x.name, pred: x.grade, official: "", cat: x.cat});
+      return `<div class="row" style="align-items:flex-start"><span class="tile g-${x.grade}">${x.grade}</span><span class="t"><b>${esc(x.name)}</b><span>Bought ${x.n}×</span>${sw ? `<span style="color:var(--leaf);font-weight:600">Swap → ${esc(sw[0])} (${sw[2]})</span>${storeBadge(sw)}` : `<span>No greener swap in our data</span>`}</span></div>`; }).join("")}</div></div>
+    <button class="btn ghost" type="button" id="clear-trips" style="margin-top:14px;width:100%">Delete my saved trips</button>`;
+  $("clear-trips").onclick = () => { store.set("gs-trips", []); try { localStorage.removeItem("gs-sample"); } catch {} renderFootprint(); };
+}
+
 // ---------- handheld USB barcode scanner: fast digits + Enter, anywhere outside a text field ----------
 let kbuf = "", klast = 0;
 document.addEventListener("keydown", e => {
@@ -584,8 +680,26 @@ async function boot(){
   for (const n of EX_NAMES) $("ex-name").appendChild(chip(n, () => { $("q-name").value = n; byName(n); }));
   for (const [a,b] of EX_CMP) $("ex-cmp").appendChild(chip(a + " vs " + b, () => { $("q-a").value = a; $("q-b").value = b; compare(a, b); }));
   renderMeta(); renderFeedback(); renderCount(); armIdle();
+  $("store").value = myStore();
+  $("store").onchange = () => { try { localStorage.setItem("gs-store", $("store").value); } catch {} };
 }
 boot();
+
+// ---------- offline and installable (service worker caches the app, the model and the data) ----------
+const showOffline = () => { $("offline").hidden = navigator.onLine; };
+addEventListener("online", showOffline); addEventListener("offline", showOffline); showOffline();
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1"))
+  navigator.serviceWorker.register("sw.js").then(() => navigator.serviceWorker.ready).then(saveDataOffline).catch(() => {});
+// On the first visit the data loads before the service worker controls the page, so the page
+// saves its own data files into the offline cache (same name as in sw.js)
+async function saveDataOffline(){
+  if (!window.caches) return;
+  const c = await caches.open("green-scanner-v1");
+  const files = ["grade_model.json", "cat_model.json", "cat_idx.txt", "cat_w.txt", "products.json", "swaps.json", "meta.json", "en_es.json", "cat_grades.json"];
+  let ok = 0;
+  for (const f of files) { const url = new URL(DATA_DIR + f, location.href).href; if (await c.match(url) || await c.add(url).then(() => true, () => false)) ok++; }
+  if (ok === files.length) $("offline-ready").textContent = "Offline: model and data saved on this device. It works with no signal; only brand-new barcodes need internet.";
+}
 }
 </script>
 </body>

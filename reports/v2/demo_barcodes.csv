@@ -1,11 +1,11 @@
 code,product_name,brands,predicted,confidence
-7798154950021,aceitunas verdes,terra sana,A,1.0
-24051606,Aceitunas con hueso,,A,1.0
-8437013239929,Mini Magdalena Yogur,,B,1.0
-8422167700012,Picos de pan,,B,1.0
-8428531300192,Palmera,,C,1.0
-163627300522002494,Queso havarti,Havarti,C,1.0
-8413080038597,Mayonesa,,D,1.0
-8411945004961,Sardinillas,,D,1.0
-2625501004265,Pechuga Pollo Adobada al Ajillo,Eroski,E,1.0
-2296070007669,Pechuga de pollo,Lidl,E,1.0
+8413236390104,Aceituna gazpacha,,A,1.0
+8412732621163,Aceitunas verdes,Escamilla,A,1.0
+8423621210511,picos de pan,,B,0.99
+02050502,Magdalena,,B,0.99
+8431464240534,Esparragos Blancos Extra,,C,0.99
+8431464250076,Espárragos blancos extra,,C,0.99
+8411784000827,Turrón,,D,1.0
+7750068200777,turrón,,D,1.0
+8410764074773,Jamón cocido serrano,,E,1.0
+2500430004152,Pechuga de pollo marinada,Elpozo,E,1.0

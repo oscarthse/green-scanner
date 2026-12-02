@@ -31,7 +31,35 @@ REPORTS = ROOT / "reports"       # --tag v2 → reports/v2
 SFX = ""                         # --tag v2 → "_v2" (models/model_v2.joblib, data/products_v2.parquet)
 TOP_K = 800          # weights kept per category in the pruned category model (v1: 95.2% agreement)
 TOP_K_V2 = 2000      # v2 has ~1,040 categories: 800 gave 89.8%, 2000 gives ~94% (~17 MB)
-SWAPS_PER_CAT = 12   # better-graded candidates kept per category
+# Supermarket own brands (first brand on the pack, whole words): a swap of that brand is sold there
+STORE_BRANDS = {
+    "mercadona": ["hacendado", "deliplus", "mercadona"],
+    "carrefour": ["carrefour"],
+    "dia": ["dia"],
+    "lidl": ["lidl", "milbona", "solevita", "alesto", "freshona", "chef select", "belbake", "gelatelli",
+             "deluxe", "vitasia", "crownfield", "baresa", "sondey", "snack day", "nixe", "italiamo", "favorina"],
+    "eroski": ["eroski"],
+    "alcampo": ["auchan", "alcampo"],
+    "consum": ["consum"],
+    "aldi": ["aldi", "milsani", "rio d'oro", "golden bridge"],
+    "bonarea": ["bonàrea", "bonarea"],
+    "elcorteingles": ["el corte inglés", "el corte ingles", "aliada"],
+    "bonpreu": ["bonpreu"],
+}
+STORE_PER_GRADE = 3   # extra own-brand candidates kept per category, grade and supermarket
+
+
+def store_of(brand) -> str:
+    import re
+    first = txt(brand).lower().split(",")[0].strip()
+    for store, names in STORE_BRANDS.items():
+        if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", first) for n in names):
+            return store
+    return ""
+
+
+SWAPS_PER_GRADE = 10  # swap candidates kept per category AND grade A–D; the app ranks them by
+                      # name similarity, so it needs candidates at every grade, not only the best
 
 
 def txt(x) -> str:
@@ -43,18 +71,36 @@ def r(x, nd=6):
     return float(f"{x:.{nd}g}")
 
 
-def export_grade_model(bundle) -> None:
-    clf = bundle["name_to_grade"].clf
-    vec, sgd = clf.steps[0][1], clf.steps[1][1]
+def vocab_list(vec) -> list[str]:
     vocab = [None] * len(vec.vocabulary_)
     for gram, i in vec.vocabulary_.items():
         vocab[i] = gram
+    return vocab
+
+
+def export_grade_model(bundle) -> None:
+    from sklearn.pipeline import FeatureUnion
+
+    clf = bundle["name_to_grade"].clf
+    feats, sgd = clf.steps[0][1], clf.steps[1][1]
+    # v2 "words": FeatureUnion(char_wb 1-5, word 1-2); each part is L2-normalised on its own and
+    # the coefficients cover the char features first, then the word features
+    vec = feats.transformer_list[0][1] if isinstance(feats, FeatureUnion) else feats
     p = vec.get_params()
     assert p["analyzer"] == "char_wb" and p["sublinear_tf"] and p["norm"] == "l2"
+    word = None
+    if isinstance(feats, FeatureUnion):
+        wv = feats.transformer_list[1][1]
+        wp = wv.get_params()
+        assert wp["analyzer"] == "word" and wp["sublinear_tf"] and wp["norm"] == "l2"
+        assert wp["token_pattern"] == r"(?u)\b\w+\b", "web/model.js tokenises words as \\b\\w+\\b"
+        word = {"ngram_range": list(wp["ngram_range"]), "vocab": vocab_list(wv),
+                "idf": [r(v) for v in wv.idf_], "offset": len(vec.vocabulary_)}
     json.dump({
         "classes": list(sgd.classes_), "threshold": bundle["threshold"],
-        "ngram_range": list(p["ngram_range"]), "vocab": vocab,
+        "ngram_range": list(p["ngram_range"]), "vocab": vocab_list(vec),
         "idf": [r(v) for v in vec.idf_],
+        "word": word,
         "coef": [[r(v) for v in row] for row in sgd.coef_],
         "intercept": [r(v) for v in sgd.intercept_],
         # v2: probabilities = softmax(scores / temperature); absent = one-vs-rest as in v1
@@ -100,7 +146,12 @@ def export_products(bundle, products: pd.DataFrame) -> None:
     if (~has_cat).any():
         proba[(~has_cat).to_numpy()] = bundle["name_to_grade"].predict_proba(df[~has_cat])
     assert list(m.classes_) == list(bundle["name_to_grade"].classes_)
-    df["cat"] = [c.split(":", 1)[-1] for c in bundle["name_to_category"].predict_category(df)]
+    # Category used for swaps and "In this category": the product's REAL most specific category
+    # when it has Open Food Facts categories the rule knows, else the name model's prediction
+    rule = bundle["name_to_category"].rule
+    df["name_cat"] = [c.split(":", 1)[-1] for c in bundle["name_to_category"].predict_category(df)]
+    real = df["categories_tags"].map(rule.category)
+    df["cat"] = [r.split(":", 1)[-1] if isinstance(r, str) else n for r, n in zip(real, df["name_cat"])]
     rows = [[code, txt(name), txt(brand), grade if isinstance(grade, str) else "",
              [round(float(v), 3) for v in pr], cat, "full" if hc else "name"]
             for code, name, brand, grade, pr, cat, hc in zip(
@@ -111,17 +162,23 @@ def export_products(bundle, products: pd.DataFrame) -> None:
 
 
 def export_swaps(df: pd.DataFrame) -> None:
-    """Per category: scored products whose own name the model also files there, best first.
+    """Per category: scored products whose own name the model also files there.
 
     Same rule as the Streamlit app: OFF tags are crowdsourced, so a product
     counts for a category only if it is tagged with it AND its name is predicted
-    into it (this drops e.g. a tomato sauce tagged "cheeses")."""
-    g = df[df["grade"].notna()]
-    ok = [("en:" + c) in tags or any(t.split(":", 1)[-1] == c for t in tags)
-          for c, tags in zip(g["cat"], g["categories_tags"])]
-    g = g[ok].sort_values("grade").drop_duplicates(["cat", "product_name"])
-    swaps = {cat: [[txt(n), txt(b), gr] for n, b, gr in
-                   zip(x["product_name"], x["brands"], x["grade"])][:SWAPS_PER_CAT]
+    into it (this drops e.g. a tomato sauce tagged "cheeses"). Up to SWAPS_PER_GRADE
+    per grade A–D; the app keeps those better than the product and ranks them by
+    how similar their name is."""
+    g = df[df["grade"].notna() & df["grade"].isin(list("ABCD"))]
+    ok = [any(t.split(":", 1)[-1] == c for t in tags) for c, tags in zip(g["name_cat"], g["categories_tags"])]
+    g = g[ok].assign(cat=g.loc[ok, "name_cat"]).sort_values("grade")
+    g = g.drop_duplicates(["cat", "product_name"])
+    g = g.assign(store=g["brands"].map(store_of))
+    generic = g.groupby(["cat", "grade"]).head(SWAPS_PER_GRADE)
+    own = g[g["store"] != ""].groupby(["cat", "grade", "store"]).head(STORE_PER_GRADE)
+    g = pd.concat([generic, own]).loc[lambda d: ~d.index.duplicated()].sort_values("grade")
+    swaps = {cat: [[txt(n), txt(b), gr, st] for n, b, gr, st in
+                   zip(x["product_name"], x["brands"], x["grade"], x["store"])]
              for cat, x in g.groupby("cat")}
     json.dump(swaps, (OUT / "swaps.json").open("w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
 

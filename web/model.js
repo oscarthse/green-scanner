@@ -1,6 +1,9 @@
 /* Green Scanner name model in the browser: an exact port of the scikit-learn pipeline
-   TfidfVectorizer(analyzer="char_wb", ngram_range=(2,5), sublinear_tf=True, norm="l2")
-   + SGDClassifier(loss="log_loss"), one-vs-rest probabilities normalised to sum to 1.
+   TfidfVectorizer(analyzer="char_wb", sublinear_tf=True, norm="l2")
+   [+ v2 "words": TfidfVectorizer(analyzer="word", ngram_range=(1,2), token_pattern=r"(?u)\b\w+\b"),
+      each part L2-normalised on its own, word features after the char features]
+   + SGDClassifier(loss="log_loss"): v1 one-vs-rest probabilities normalised to sum to 1,
+   v2 calibrated softmax(scores / temperature).
    Shared by index.html and scripts/parity_test.mjs. */
 (function (root) {
   "use strict";
@@ -50,8 +53,35 @@
     return counts;
   }
 
-  function predictGrade(text, gm) {
+  // sklearn's word analyzer: tokens = \b\w+\b (Python) on the lower-cased text, then 1..n word n-grams
+  function wordNgrams(text, minN, maxN) {
+    const toks = text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) || [];
+    const grams = [];
+    for (let n = minN; n <= Math.min(maxN, toks.length); n++)
+      for (let i = 0; i + n <= toks.length; i++) grams.push(toks.slice(i, i + n).join(" "));
+    return grams;
+  }
+
+  // Features of the whole grade model: char part (indices from 0) + word part (after an offset)
+  function features(text, gm) {
     const x = tfidf(text, gm);
+    const wm = gm.word;
+    if (!wm) return x;
+    if (!wm.index) wm.index = new Map(wm.vocab.map((g, i) => [g, i]));
+    const counts = new Map();
+    for (const g of wordNgrams(text, wm.ngram_range[0], wm.ngram_range[1])) {
+      const j = wm.index.get(g);
+      if (j !== undefined) counts.set(j, (counts.get(j) || 0) + 1);
+    }
+    let norm = 0;
+    for (const [j, c] of counts) { const v = (1 + Math.log(c)) * wm.idf[j]; counts.set(j, v); norm += v * v; }
+    norm = Math.sqrt(norm);
+    for (const [j, v] of counts) x.set(wm.offset + j, norm > 0 ? v / norm : 0);
+    return x;
+  }
+
+  function predictGrade(text, gm) {
+    const x = features(text, gm);
     const s = gm.coef.map((row, k) => {
       let v = gm.intercept[k];
       for (const [j, w] of x) v += row[j] * w;
@@ -86,7 +116,7 @@
   // Each word gets the share of its own n-grams; we report the grade each word pushes
   // toward most (its score minus the average over grades) and how strongly.
   function explain(text, gm) {
-    const x = tfidf(text, gm);
+    const x = features(text, gm);
     const t = text.toLowerCase();
     const full = new Map();
     for (const g of charWbNgrams(t, gm.ngram_range[0], gm.ngram_range[1])) {
@@ -105,6 +135,14 @@
       for (const [j, c] of own) {
         const v = (x.get(j) || 0) * c / full.get(j);
         for (let k = 0; k < K; k++) s[k] += v * gm.coef[k][j];
+      }
+      if (gm.word) {  // v2: the word itself counts fully, each word pair it is in counts half
+        const wm = gm.word, tok = (w.match(/[\p{L}\p{N}_]+/gu) || [""])[0];
+        for (const [g, j] of [[tok, wm.index.get(tok)], ...wordNgrams(t, 2, 2).filter(b => b.split(" ").includes(tok)).map(b => [b, wm.index.get(b)])]) {
+          if (j === undefined) continue;
+          const share = g.includes(" ") ? 0.5 : 1, v = (x.get(wm.offset + j) || 0) * share;
+          for (let k = 0; k < K; k++) s[k] += v * gm.coef[k][wm.offset + j];
+        }
       }
       const mean = s.reduce((a, b) => a + b, 0) / K;
       let best = 0;
@@ -142,5 +180,5 @@
     return out.join(" ");
   }
 
-  root.GS = { charWbNgrams, nameText, tfidf, predictGrade, predictCategory, toSpanish, explain };
+  root.GS = { charWbNgrams, wordNgrams, nameText, tfidf, features, predictGrade, predictCategory, toSpanish, explain };
 })(typeof globalThis !== "undefined" ? globalThis : this);

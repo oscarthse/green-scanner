@@ -15,20 +15,29 @@ import pandas as pd
 from scipy.optimize import minimize_scalar
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import SGDClassifier
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import FeatureUnion, make_pipeline
 
 
 def name_text(df: pd.DataFrame) -> pd.Series:
     return (df["product_name"].fillna("") + " " + df["brands"].fillna("")).str.lower()
 
 
-def text_classifier(max_features: int | None = None):
+def text_classifier(max_features: int | None = None, words: bool = False, alpha: float = 1e-5):
     # char n-grams cope with mixed languages, typos and word forms (cerdo/cerdos);
-    # max_features caps the vocabulary on the full export so the model fits a phone
+    # max_features caps the vocabulary on the full export so the model fits a phone.
+    # words=True (model v2): char 1-5 n-grams PLUS whole words and word pairs ("leche entera"),
+    # +1.6 points exact on the v2 test (scripts/benchmark_models.py)
+    sgd = SGDClassifier(loss="log_loss", alpha=alpha, max_iter=50, random_state=42)
+    if words:
+        return make_pipeline(FeatureUnion([
+            ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(1, 5), min_df=2, sublinear_tf=True)),
+            ("word", TfidfVectorizer(analyzer="word", ngram_range=(1, 2), min_df=2, sublinear_tf=True,
+                                     token_pattern=r"(?u)\b\w+\b")),
+        ]), sgd)
     return make_pipeline(
         TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 5), min_df=2, sublinear_tf=True,
                         max_features=max_features),
-        SGDClassifier(loss="log_loss", alpha=1e-5, max_iter=50, random_state=42),
+        sgd,
     )
 
 
@@ -51,11 +60,16 @@ def fit_temperature(scores: np.ndarray, y: np.ndarray, classes: np.ndarray) -> f
 
 
 class NameToGrade:
-    def __init__(self, max_features: int | None = None):
-        self.max_features = max_features
+    def __init__(self, max_features: int | None = None, words: bool = False, alpha: float = 1e-5):
+        self.max_features, self.words, self.alpha = max_features, words, alpha
+
+    def config(self) -> dict:
+        """Same settings for the out-of-fold copies (models saved before v2 have v1 defaults)."""
+        return {"max_features": getattr(self, "max_features", None), "words": getattr(self, "words", False),
+                "alpha": getattr(self, "alpha", 1e-5)}
 
     def fit(self, df: pd.DataFrame) -> "NameToGrade":
-        self.clf = text_classifier(getattr(self, "max_features", None)).fit(name_text(df), df["grade"])
+        self.clf = text_classifier(**self.config()).fit(name_text(df), df["grade"])
         self.classes_ = self.clf.classes_
         return self
 

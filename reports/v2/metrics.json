@@ -39,8 +39,8 @@
       "within_one_grade": 0.626
     },
     "name_to_grade": {
-      "accuracy": 0.751,
-      "within_one_grade": 0.906
+      "accuracy": 0.767,
+      "within_one_grade": 0.92
     },
     "name_to_category_to_rule": {
       "accuracy": 0.747,
@@ -49,18 +49,18 @@
     "name_to_category_exact_match": 0.62
   },
   "confidence": {
-    "threshold": 0.45,
-    "calibrated": true,
-    "temperature": 1.271,
-    "share_shown_as_sure": 0.864,
-    "accuracy_when_sure": 0.808,
-    "accuracy_when_not_sure": 0.389,
-    "calibration_error_before": 0.072,
-    "calibration_error_after": 0.031
+    "threshold": 0.55,
+    "calibrated": false,
+    "temperature": null,
+    "share_shown_as_sure": 0.838,
+    "accuracy_when_sure": 0.83,
+    "accuracy_when_not_sure": 0.439,
+    "calibration_error_before": 0.011,
+    "calibration_error_after": 0.011
   },
   "english_names_test": {
     "n": 501,
-    "accuracy": 0.569,
-    "within_one_grade": 0.83
+    "accuracy": 0.577,
+    "within_one_grade": 0.844
   }
 }

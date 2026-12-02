@@ -480,3 +480,57 @@ Browser parity: same grade on 2,000/2,000 names; trimmed category model 93.7% (2
 category; 800 gave 89.8%). Bugs found: missing tag lists and missing brands in the full export
 crashed training (demo barcodes) and made the browser data invalid JSON (`NaN`); both fixed, the
 export now refuses NaN. Still faked: a test on truly unscored products (hand-checked set).
+
+---
+
+## 2026-12-02 · Better name model for v2: words + letter fragments, no extra calibration
+**Why:** the v2 name model read only letter fragments; we wanted a more accurate one. We also
+checked a worry that "milk can't be D": in our data 71% of cow's milk (1,404 products) has an
+official Green-Score of D (whole milk 72%), plant-based drinks are mostly A–B, so D is right.
+**What we did:** `scripts/benchmark_models.py` compared six name models on the exact v2 split
+(17,911 unseen products, name only): letter fragments capped at 60k (75.1%), full vocabulary
+(75.2%), less regularisation (75.6%), fragments + whole words and word pairs with SGD (76.7%),
+same with a linear SVM (76.9%), with full logistic regression (74.4%). We chose fragments + words
+with SGD (`--words --alpha 3e-6`): as accurate as the SVM and it keeps probabilities for "not
+sure" and "Why this grade?". Ported the word features to `web/model.js` ("Why this grade?": a word
+counts fully, each word pair it is in counts half). Ceiling check: products with exactly the same
+name often have different official grades (e.g. "aceite de oliva virgen extra": 1,705 products,
+C 99 / D 80 / E 1,524), so even a perfect memory of names is right only 86.5% of the time on
+shared names; packaging, origin and labels matter and are not in the name.
+**Result:** name only 75.1% → 76.7% exact, 90.6% → 92.0% within one grade; English names 56.9% →
+57.7%; every food group up (snacks & sweets 61 → 63%, drinks 68 → 72%). Calibration: with words the
+raw probabilities are already honest (error 0.011) and our temperature made them worse (0.023), so
+the final v2 has none; the "not sure" cut-off re-picked on training folds is 55%: 84% of products
+get a grade, right 83.0% of the time (bands: 80–90% confident → 87.7% right, 90–100% → 95.4%).
+Browser parity: same grade on 2,000/2,000 names. Training takes ~20 min. Live checks: orange juice
+went from "not sure" to D 74% (61 of 78 real "zumo de naranja" products are D).
+
+---
+
+## 2026-12-02 · Swaps you can buy, your footprint over time, offline and installable
+**Why:** to be worth using instead of asking a chatbot, the app must do what a chatbot cannot at
+the shelf: suggest a swap that is actually in this shop, remember what you buy, and work where
+supermarkets have no signal.
+**What we did:** (1) **Better swaps:** products with Open Food Facts categories now use their real
+most specific category (the name model's guess only when there is none); swap candidates are kept
+per grade (10 per grade A–D per category) and ranked by name similarity (cosine of the model's
+TF-IDF vectors), then grade. (2) **"Shopping at":** a supermarket choice (Mercadona, Carrefour, Dia,
+Lidl, Eroski, Alcampo, Consum, Aldi, bonÀrea, El Corte Inglés, Bonpreu); swaps of that shop's own
+brands (Hacendado, Milbona, Dia…, matched as whole words on the first brand) come first, marked
+"Sold at …"; other brands say "may not be stocked here". (3) **Your footprint:** "Save this trip" in
+the basket stores dated trips on the device; the You tab shows the basket score by month, the
+trend, and the 5 highest-impact regular buys with a swap each. A labelled "sample trips" button
+fills it for demos; "Delete my saved trips" clears it. (4) **Offline and installable:** web-app
+manifest, generated icons, and a service worker (app files cached on install; the page saves its
+model data into the same cache once the worker is ready). An offline banner appears without
+signal; Stand settings shows when the device is ready.
+**Result:** swaps before → after similarity ranking: Pechuga de pollo "arroz con pollo al curry" →
+"Pechuga de pollo fileteada (D)"; Queso Burgos "Skyr con ruibarbo" → "Queso de Burgos 0% grasa (C)";
+Chorizo picante "Sobrasada" → "Chorizo Picante Extra (D)". Own-brand candidates in v2: Carrefour
+1,081, Mercadona 843, Lidl 496, Eroski 454, Dia 390, Alcampo 380. With Mercadona chosen, Queso Burgos
+→ three Hacendado/Mercadona fresh cheeses (C), "Sold at Mercadona"; with Lidl, Leche entera →
+"Leche entera BIO ORGANIC, Milbona (B), Sold at Lidl". Sample trips: Aug D 2.5 → Dec C 2.0
+("greener"). Offline, strict test: after one visit, server stopped and Chrome's normal cache deleted,
+the v2 app loaded entirely from the service-worker store (66 MB incl. all model data). First
+attempt failed: data loaded before the worker took control was not saved, so the page now saves it
+itself. Phones need HTTPS to install and to use the camera.

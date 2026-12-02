@@ -2,7 +2,7 @@
 
   python src/train.py                       model v1: the 12.6k API sample (as before)
   python src/train.py --raw data/off_es_full.parquet --tag v2 \\
-      --max-features 60000 --min-n 20 --calibrate --multilingual --require-name
+      --max-features 60000 --min-n 20 --multilingual --require-name --words --alpha 3e-6
                                             model v2: the full Hugging Face export
 
 Outputs (<sfx> is "" for v1, "_v2" for --tag v2; <reports> is reports/ or reports/<tag>/):
@@ -17,7 +17,9 @@ Outputs (<sfx> is "" for v1, "_v2" for --tag v2; <reports> is reports/ or report
                 (needs the `names` column of the hf export); the split is made on products
                 first, so no product's names are on both sides. Test metrics use the
                 primary (Spanish-first) name as before, plus a separate English-name test.
---calibrate     temperature-scaled probabilities, fitted on out-of-fold training scores.
+--calibrate     temperature-scaled probabilities, fitted on out-of-fold training scores. Not used
+                for the final v2: with --words the raw probabilities are already better calibrated
+                (error 0.011 vs 0.023 with the temperature).
 --require-name  drop scored products without a name (v1 kept them).
 """
 import argparse
@@ -89,13 +91,13 @@ def name_rows(products: pd.DataFrame, multilingual: bool) -> pd.DataFrame:
     return pd.concat([base, extra], ignore_index=True)
 
 
-def oof_scores(rows: pd.DataFrame, max_features, by_product: bool) -> np.ndarray:
+def oof_scores(rows: pd.DataFrame, config: dict, by_product: bool) -> np.ndarray:
     """Out-of-fold decision scores on the TRAINING rows.
 
     Grouped by product when one product has several names (--multilingual), else by
     name + brand exactly as in v1."""
     groups = rows["product"] if by_product else name_text(rows)
-    return cross_val_predict(text_classifier(max_features), name_text(rows), rows["grade"],
+    return cross_val_predict(text_classifier(**config), name_text(rows), rows["grade"],
                              groups=groups, cv=GroupKFold(n_splits=5), method="decision_function")
 
 
@@ -128,6 +130,8 @@ def main() -> None:
     ap.add_argument("--calibrate", action="store_true")
     ap.add_argument("--multilingual", action="store_true")
     ap.add_argument("--require-name", action="store_true")
+    ap.add_argument("--words", action="store_true", help="name model: char 1-5 + words 1-2")
+    ap.add_argument("--alpha", type=float, default=1e-5, help="name model regularisation")
     args = ap.parse_args()
     sfx = f"_{args.tag}" if args.tag else ""
     reports = ROOT / "reports" / args.tag if args.tag else ROOT / "reports"
@@ -155,12 +159,14 @@ def main() -> None:
     rows = name_rows(train, args.multilingual)
     print(f"name model: {len(rows):,} training names for {len(train):,} products "
           f"({rows['lang'].value_counts().head(6).to_dict()})")
-    name_grade = NameToGrade(args.max_features).fit(rows)
+    # with --words the grade model has no vocabulary cap (it is not limited to uint16 indices);
+    # --max-features still caps the category model, whose browser copy needs them
+    name_grade = NameToGrade(None if args.words else args.max_features, args.words, args.alpha).fit(rows)
     name_cat = NameToCategory(rule, args.max_features).fit(train)
     keyword = NameKeywordRule().fit(train)
 
     # Out-of-fold scores on the training names: calibration and the "not sure" threshold
-    oof = oof_scores(rows, args.max_features, args.multilingual)
+    oof = oof_scores(rows, name_grade.config(), args.multilingual)
     classes = name_grade.classes_
     primary = (rows["lang"] == "primary").to_numpy()
     if args.calibrate:

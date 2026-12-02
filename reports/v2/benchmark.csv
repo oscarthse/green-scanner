@@ -1,0 +1,7 @@
+model,accuracy,within_one_grade,features,minutes
+v2 now: char 2-5 (60k) + SGD a=1e-5,0.751,0.906,60000,0.3
+char 2-5 (all) + SGD a=1e-5,0.752,0.906,83339,0.2
+char 2-5 (all) + SGD a=3e-6,0.756,0.912,83339,0.1
+char 1-5 + words 1-2 + SGD a=3e-6,0.767,0.92,125626,0.2
+char 2-5 + words 1-2 + LinearSVC C=0.5,0.769,0.921,125115,0.2
+char 2-5 + words 1-2 + LogReg C=20,0.744,0.915,125115,0.5
