@@ -1,0 +1,8 @@
+group,n,accuracy,within_one_grade
+snacks & sweets,1719,0.606,0.885
+drinks,1155,0.675,0.866
+dairy,2702,0.728,0.91
+ready meals,561,0.75,0.916
+other,7011,0.768,0.917
+plant-based staples,3041,0.78,0.896
+meat & fish,1722,0.864,0.913

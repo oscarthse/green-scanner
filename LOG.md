@@ -456,3 +456,27 @@ it now has its own vocabulary (v1 still 95.2%, v2 test path 93.9%) and the parit
 below 90%. (2) `CategoryRule.predict` and `food_group` crashed on products with no known category
 (pandas NaN is truthy); never triggered with v1 settings. Live Nutella now: category
 chocolate-spreads (29 products) → not sure, E or D, 59%.
+
+---
+
+## 2026-12-02 · Model v2 trained on the full Open Food Facts export
+**Why:** v1 learned from a 12.6k sample balanced by hand, its accuracy was not a real-world figure,
+English names were only translated, and its confidence was not calibrated.
+**What we did:** downloaded the full Spain subset of the Hugging Face export (355,008 products,
+84,581 with a Green-Score, 14 min) and trained v2 with `--multilingual --calibrate
+--max-features 60000 --min-n 20 --require-name` (65,693 training products, 75,975 training names
+incl. 2,146 English and 1,585 French; 17,911 test products; 7 min). Grades now in their natural
+proportions (E 27%, B 25%, D 18%, A 16%, C 13%). Exported to `web/data_v2/` (open the app with
+`?data=v2`); v1 is untouched.
+**Result (v2's own test set, natural distribution, unseen products):** name only 75.1% exact /
+90.6% within one grade (majority 30.3%, keyword rule 34.3%); with category: rule 81.0%, model
+91.3%. "Not sure" threshold re-picked on training folds: 45% (calibrated probabilities are lower);
+86% of products get a grade, right 80.8% of the time. Calibration error 0.072 → 0.031
+(temperature 1.27). Weakest: snacks & sweets 61%, drinks 68%; strongest: meat & fish 86%.
+**Fair comparison** (same 16,133 test products, none in v1's data): v1 68.0% → v2 75.3% exact;
+shown as sure 58% → 86%; English names of those products (449): v1 48.1% (50.8% with the
+dictionary) → v2 56.6% raw, 55.2% with the dictionary, so v2 reads English without translating.
+Browser parity: same grade on 2,000/2,000 names; trimmed category model 93.7% (2,000 weights per
+category; 800 gave 89.8%). Bugs found: missing tag lists and missing brands in the full export
+crashed training (demo barcodes) and made the browser data invalid JSON (`NaN`); both fixed, the
+export now refuses NaN. Still faked: a test on truly unscored products (hand-checked set).

@@ -1,0 +1,11 @@
+code,product_name,brands,predicted,confidence
+7798154950021,aceitunas verdes,terra sana,A,1.0
+24051606,Aceitunas con hueso,,A,1.0
+8437013239929,Mini Magdalena Yogur,,B,1.0
+8422167700012,Picos de pan,,B,1.0
+8428531300192,Palmera,,C,1.0
+163627300522002494,Queso havarti,Havarti,C,1.0
+8413080038597,Mayonesa,,D,1.0
+8411945004961,Sardinillas,,D,1.0
+2625501004265,Pechuga Pollo Adobada al Ajillo,Eroski,E,1.0
+2296070007669,Pechuga de pollo,Lidl,E,1.0

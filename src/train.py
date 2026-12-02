@@ -44,6 +44,9 @@ RAW = ROOT / "data" / "off_es.parquet"
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
     df = df.dropna(subset=["code"]).drop_duplicates("code").set_index("code")
+    # the full export has missing lists (None) where the API sample has empty ones
+    for c in [c for c in df.columns if c.endswith("_tags")]:
+        df[c] = df[c].map(lambda x: list(x) if x is not None and not isinstance(x, float) else [])
     df["grade"] = df["environmental_score_grade"].map(to_grade)
     return df
 

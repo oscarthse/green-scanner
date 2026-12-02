@@ -1,0 +1,66 @@
+{
+  "data": "data\\off_es_full.parquet",
+  "tag": "v2",
+  "n_train": 65693,
+  "n_test": 17911,
+  "n_train_names": 75975,
+  "grade_distribution_test": {
+    "A": 2664,
+    "B": 4390,
+    "C": 2233,
+    "D": 3195,
+    "E": 5429
+  },
+  "with_category": {
+    "majority_class": {
+      "accuracy": 0.303,
+      "within_one_grade": 0.481
+    },
+    "category_rule": {
+      "accuracy": 0.81,
+      "within_one_grade": 0.94
+    },
+    "model": {
+      "accuracy": 0.913,
+      "within_one_grade": 0.972
+    }
+  },
+  "category_hidden": {
+    "majority_class": {
+      "accuracy": 0.303,
+      "within_one_grade": 0.481
+    },
+    "name_keyword_rule": {
+      "accuracy": 0.343,
+      "within_one_grade": 0.559
+    },
+    "model_without_category": {
+      "accuracy": 0.221,
+      "within_one_grade": 0.626
+    },
+    "name_to_grade": {
+      "accuracy": 0.751,
+      "within_one_grade": 0.906
+    },
+    "name_to_category_to_rule": {
+      "accuracy": 0.747,
+      "within_one_grade": 0.902
+    },
+    "name_to_category_exact_match": 0.62
+  },
+  "confidence": {
+    "threshold": 0.45,
+    "calibrated": true,
+    "temperature": 1.271,
+    "share_shown_as_sure": 0.864,
+    "accuracy_when_sure": 0.808,
+    "accuracy_when_not_sure": 0.389,
+    "calibration_error_before": 0.072,
+    "calibration_error_after": 0.031
+  },
+  "english_names_test": {
+    "n": 501,
+    "accuracy": 0.569,
+    "within_one_grade": 0.83
+  }
+}

@@ -116,6 +116,7 @@
   // English -> Spanish food vocabulary (src/translate.py, same rules): longest phrase first,
   // then single words with a plural -> singular fallback; unknown words kept as typed
   function toSpanish(text, voc) {
+    if (voc.off) return String(text).toLowerCase().trim();  // model v2: learned English itself
     if (!voc.p) {
       voc.p = new Map(Object.entries(voc.phrases).map(([k, v]) => [k.replace(/-/g, " ").split(/\s+/).join(" "), v]));
       voc.longest = Math.max(...[...voc.p.keys()].map(k => k.split(" ").length));

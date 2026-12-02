@@ -29,8 +29,14 @@ from name_model import name_text  # noqa: E402
 OUT = ROOT / "web" / "data"      # --tag v2 → web/data_v2
 REPORTS = ROOT / "reports"       # --tag v2 → reports/v2
 SFX = ""                         # --tag v2 → "_v2" (models/model_v2.joblib, data/products_v2.parquet)
-TOP_K = 800          # weights kept per category in the pruned category model
+TOP_K = 800          # weights kept per category in the pruned category model (v1: 95.2% agreement)
+TOP_K_V2 = 2000      # v2 has ~1,040 categories: 800 gave 89.8%, 2000 gives ~94% (~17 MB)
 SWAPS_PER_CAT = 12   # better-graded candidates kept per category
+
+
+def txt(x) -> str:
+    """Text field for the browser: missing values (None or pandas NaN) become ""."""
+    return x if isinstance(x, str) else ""
 
 
 def r(x, nd=6):
@@ -53,6 +59,9 @@ def export_grade_model(bundle) -> None:
         "intercept": [r(v) for v in sgd.intercept_],
         # v2: probabilities = softmax(scores / temperature); absent = one-vs-rest as in v1
         "temperature": getattr(bundle["name_to_grade"], "temperature", None),
+        # v1 learned from mostly Spanish names, so English words are translated first; v2 learned
+        # English names itself, and translating made it slightly worse on real English names
+        "translate": SFX == "",
     }, (OUT / "grade_model.json").open("w", encoding="utf-8"), ensure_ascii=False)
 
 
@@ -64,7 +73,7 @@ def export_category_model(bundle) -> None:
     assert len(cat_vocab) < 65536, "category vocabulary too big for uint16 indices: lower --max-features"
     idx, w, offsets = [], [], [0]
     for row in sgd.coef_:
-        top = np.argsort(-np.abs(row))[:TOP_K]
+        top = np.argsort(-np.abs(row))[:TOP_K if SFX == "" else TOP_K_V2]
         top = top[row[top] != 0]
         idx.append(top.astype(np.uint16))
         w.append(row[top].astype(np.float32))
@@ -92,12 +101,12 @@ def export_products(bundle, products: pd.DataFrame) -> None:
         proba[(~has_cat).to_numpy()] = bundle["name_to_grade"].predict_proba(df[~has_cat])
     assert list(m.classes_) == list(bundle["name_to_grade"].classes_)
     df["cat"] = [c.split(":", 1)[-1] for c in bundle["name_to_category"].predict_category(df)]
-    rows = [[code, name, brand or "", grade if isinstance(grade, str) else "",
+    rows = [[code, txt(name), txt(brand), grade if isinstance(grade, str) else "",
              [round(float(v), 3) for v in pr], cat, "full" if hc else "name"]
             for code, name, brand, grade, pr, cat, hc in zip(
                 df.index, df["product_name"], df["brands"], df["grade"], proba, df["cat"], has_cat)]
     with (OUT / "products.json").open("w", encoding="utf-8") as f:
-        f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False) for x in rows) + "\n]\n")
+        f.write("[\n" + ",\n".join(json.dumps(x, ensure_ascii=False, allow_nan=False) for x in rows) + "\n]\n")
     export_swaps(df)
 
 
@@ -111,10 +120,10 @@ def export_swaps(df: pd.DataFrame) -> None:
     ok = [("en:" + c) in tags or any(t.split(":", 1)[-1] == c for t in tags)
           for c, tags in zip(g["cat"], g["categories_tags"])]
     g = g[ok].sort_values("grade").drop_duplicates(["cat", "product_name"])
-    swaps = {cat: [[n, b or "", gr] for n, b, gr in
+    swaps = {cat: [[txt(n), txt(b), gr] for n, b, gr in
                    zip(x["product_name"], x["brands"], x["grade"])][:SWAPS_PER_CAT]
              for cat, x in g.groupby("cat")}
-    json.dump(swaps, (OUT / "swaps.json").open("w", encoding="utf-8"), ensure_ascii=False)
+    json.dump(swaps, (OUT / "swaps.json").open("w", encoding="utf-8"), ensure_ascii=False, allow_nan=False)
 
 
 def export_cat_grades(bundle, products: pd.DataFrame) -> None:

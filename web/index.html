@@ -209,7 +209,7 @@ select{font:15px Inter,sans-serif;padding:10px 12px;border:1.5px solid var(--lin
   <div class="stats" id="stats" style="margin-top:14px"></div>
   <p class="small soft" id="c-text" style="margin-top:12px"></p>
   <div class="card"><h2>Where to trust it least</h2><div class="bars" id="groups"></div></div>
-  <div class="card"><h2>Not real yet</h2><p class="small soft">Calibrated confidence and a test on truly unscored products. The data is a 12,651-product sample balanced across grades (about 2,000 each), not the full Open Food Facts export. Fresh, loose produce is rare in it because it usually has no barcode.</p></div>
+  <div class="card"><h2>Not real yet</h2><p class="small soft" id="not-real"></p></div>
   <div class="card">
     <h2>Stand settings</h2>
     <label class="toggle" for="set-tour"><span>Idle demo tour<br><span class="small soft" style="font-weight:400">After 45 s without a touch, the app shows example products on its own. Tours are not saved to history.</span></span><input type="checkbox" id="set-tour"></label>
@@ -328,7 +328,7 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why, w
   const hero = j.sure
     ? `<div class="hero"><div class="big g-${j.pred}">${j.pred}</div><div><span class="kicker">Predicted grade</span><p class="headline">${IMPACT[j.pred]}</p><span class="pill">✓ ${pct(j.conf)} confident</span></div></div>`
     : `<div class="hero"><div class="big g-q" style="font-size:58px">?</div><div><span class="kicker">Not sure</span><p class="headline">Probably ${j.pred} or ${j.second}</p><span class="pill warn">only ${pct(j.conf)} confident</span></div></div>`;
-  const unsureNote = j.sure ? "" : `<p class="info">Below 65% the model is wrong too often, so we name the two likely grades instead of guessing.</p>`;
+  const unsureNote = j.sure ? "" : `<p class="info">Below ${pct(T)} the model is wrong too often, so we name the two likely grades instead of guessing.</p>`;
   const cta = j.sure
     ? `<button class="btn" type="button" id="again">${ICON_SCAN}Scan another product</button>`
     : `<div class="two"><button class="btn ghost" type="button" id="fullname">Add full name</button><button class="btn" type="button" id="again">Scan instead</button></div>`;
@@ -336,7 +336,7 @@ function showResult({kind, q, name, sub, p, official, cat, basis, readAs, why, w
   const tools = `<div class="two"><button class="btn ghost" type="button" id="to-basket">${inBasket ? "✓ In basket" : "+ Add to basket"}</button><button class="btn ghost" type="button" id="cmp-with">Compare with…</button></div>`;
   $("r-body").innerHTML = `<p class="pname">${esc(name)}</p><p class="small soft" style="margin-top:4px">${esc(sub)}</p>
     <div class="card">${hero}${strip(j)}${unsureNote}<p class="info">${info}</p></div>
-    <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ 65% cut-off</span></div>${bars(p)}</div>
+    <div class="card"><div class="chead"><h2>How sure is the model?</h2><span class="small soft" style="white-space:nowrap">┆ ${pct(T)} cut-off</span></div>${bars(p)}</div>
     ${whyNote ? `<div class="card"><h2>Why this grade?</h2><p class="small soft">${whyNote}</p></div>` : whyCard(why, j)}
     ${catCard(cat)}
     ${swapCard(cat, official || j.pred, name)}
@@ -407,7 +407,7 @@ async function byCode(raw){
     return;
   }
   const mine = ++lookup;
-  loading("Looking this barcode up…", `Barcode ${code} is not in our 12.6k sample, so we ask Open Food Facts for its name.`);
+  loading("Looking this barcode up…", `Barcode ${code} is not in our ${products.size.toLocaleString("en")}-product data, so we ask Open Food Facts for its name.`);
   try {
     const res = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,categories_tags,environmental_score_grade,ecoscore_grade`);
     const d = await res.json();
@@ -416,7 +416,7 @@ async function byCode(raw){
     if (!name) { loading("Not found on Open Food Facts", "Use 'Type a name' instead: it works for any product."); return; }
     const es = GS.toSpanish(name, voc), text = GS.nameText(es, brand);
     // Open Food Facts has a category we know: use the real grades of that category in our data
-    // (the category rule: 74.7% exact vs 66% for the name alone, on our test set)
+    // (the category rule beats the name alone on our test set; see meta.metrics)
     const known = (p.categories_tags || []).map(t => String(t).split(":").pop()).filter(c => catGrades[c] && catGrades[c].reduce((a, b) => a + b, 0) >= 5);
     if (known.length) {
       const total = c => catGrades[c].reduce((a, b) => a + b, 0);
@@ -424,7 +424,7 @@ async function byCode(raw){
       const n = total(best), probs = catGrades[best].map(v => v / n);
       showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: probs,
                   official: toGrade(p.environmental_score_grade || p.ecoscore_grade), cat: best, basis: `its Open Food Facts category (${best})`,
-                  whyNote: `Open Food Facts lists this product as <b>${esc(best)}</b>. Among the ${n.toLocaleString("en")} scored products in that category in our data, the grades are split as in the bars above, so the most common one is our prediction (the category rule, 74.7% exact on our test set).`});
+                  whyNote: `Open Food Facts lists this product as <b>${esc(best)}</b>. Among the ${n.toLocaleString("en")} scored products in that category in our data, the grades are split as in the bars above, so the most common one is our prediction (the category rule, ${pct(meta.metrics.with_category.category_rule.accuracy)} exact on our test set).`});
       return;
     }
     showResult({kind: "code", q: code, name, sub: `${brand || "No brand"} · barcode ${code} · looked up live`, p: GS.predictGrade(text, gm),
@@ -530,6 +530,11 @@ function renderMeta(){
   $("m-text").textContent = ver + `Tested on ${meta.metrics.n_test.toLocaleString("en")} unseen Spanish products with a known grade, category hidden (the real case).`;
   $("stats").innerHTML = [["Guessing", h.majority_class],["Keyword rule", h.name_keyword_rule],["Our model", h.name_to_grade]].map(([l,m],i)=>`<div class="stat ${i===2?"us":""}"><b>${pct(m.accuracy)}</b><span>${l} · ${pct(m.within_one_grade)} within one grade</span></div>`).join("");
   $("c-text").textContent = `We show a grade at ${pct(c.threshold)} confidence or more (${pct(c.share_shown_as_sure)} of products); then it is right ${pct(c.accuracy_when_sure)} of the time. Otherwise we say "not sure".`;
+  const v2 = meta.metrics.tag && meta.metrics.tag !== "v1";
+  $("not-real").textContent = (v2
+    ? `A test on truly unscored products (the hand-checked set) is still missing. The data is the full Open Food Facts export for Spain (${meta.n_products.toLocaleString("en")} products) with grades in their real proportions; the trimmed category model behind "closest category" agrees with the full one about 94% of the time.`
+    : `Calibrated confidence and a test on truly unscored products. The data is a ${meta.n_products.toLocaleString("en")}-product sample balanced across grades (about 2,000 each), not the full Open Food Facts export.`)
+    + " Fresh, loose produce is rare in it because it usually has no barcode.";
   $("groups").innerHTML = meta.groups.map(g=>`<div class="bar" style="grid-template-columns:minmax(0,8.5em) minmax(0,1fr) 42px"><span class="small">${esc(g.group)}</span><div class="track"><i style="width:${g.accuracy*100}%;background:var(--leaf)"></i></div><span class="num">${pct(g.accuracy)}</span></div>`).join("");
 }
 
@@ -570,6 +575,7 @@ async function boot(){
     const bytes = b64 => Uint8Array.from(atob(b64.trim()), ch => ch.charCodeAt(0)).buffer;
     gm = g; cm = c; cm.idx = new Uint16Array(bytes(ib)); cm.w = new Float32Array(bytes(wb)); T = gm.threshold;
     products = new Map(pr.map(r => [r[0], r])); swaps = sw; meta = me; voc = vo; catGrades = cg;
+    if (gm.translate === false) voc.off = true;  // model v2 reads English names directly
   } catch {
     $("cam-status").textContent = "The model did not load. Open this page through a web server (python -m http.server -d web 8000).";
     return;
