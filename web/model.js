@@ -76,5 +76,33 @@
     return cm.labels[best];
   }
 
-  root.GS = { charWbNgrams, nameText, tfidf, predictGrade, predictCategory };
+  // English -> Spanish food vocabulary (src/translate.py, same rules): longest phrase first,
+  // then single words with a plural -> singular fallback; unknown words kept as typed
+  function toSpanish(text, voc) {
+    if (!voc.p) {
+      voc.p = new Map(Object.entries(voc.phrases).map(([k, v]) => [k.replace(/-/g, " ").split(/\s+/).join(" "), v]));
+      voc.longest = Math.max(...[...voc.p.keys()].map(k => k.split(" ").length));
+    }
+    const word = w => {
+      if (Object.prototype.hasOwnProperty.call(voc.words, w)) return voc.words[w];
+      for (const [suf, rep] of [["ies", "y"], ["es", ""], ["s", ""]]) {
+        const base = w.slice(0, -suf.length) + rep;
+        if (w.endsWith(suf) && w.length > suf.length + 2 && Object.prototype.hasOwnProperty.call(voc.words, base)) return voc.words[base];
+      }
+      return null;
+    };
+    const toks = String(text).toLowerCase().replace(/-/g, " ").match(/[\p{L}\p{N}_']+/gu) || [];
+    const out = [];
+    for (let i = 0; i < toks.length;) {
+      let hit = false;
+      for (let n = Math.min(voc.longest, toks.length - i); n > 1; n--) {
+        const key = toks.slice(i, i + n).join(" ");
+        if (voc.p.has(key)) { out.push(voc.p.get(key)); i += n; hit = true; break; }
+      }
+      if (!hit) { out.push(word(toks[i]) || toks[i]); i++; }
+    }
+    return out.join(" ");
+  }
+
+  root.GS = { charWbNgrams, nameText, tfidf, predictGrade, predictCategory, toSpanish };
 })(typeof globalThis !== "undefined" ? globalThis : this);

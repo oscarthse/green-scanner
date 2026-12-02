@@ -358,3 +358,25 @@ files, camera scanning and live Open Food Facts lookup unchanged.
 "Add full name" returns to the name field; Nutella (not in sample) → E 72%, official E; compare
 Leche entera vs Gazpacho → Gazpacho (A vs D); feedback saves. Camera still to be tested on a real
 phone over HTTPS.
+
+---
+
+## 2026-12-02 · English product names: translation dictionary before the model
+**Why:** the name model learned its vocabulary from mostly Spanish product names, so English names
+were graded worse. On 20 matched product pairs, the English name got the same grade as the Spanish
+one only 13/20 times, with clear errors ("Chicken breast" → B vs "Pechuga de pollo" → E, "Tuna in
+oil" → A vs "Atún en aceite" → E) and fewer confident answers (9 vs 13).
+**What we did:** an English → Spanish food vocabulary (`src/en_es.json`, about 330 words and 90
+phrases) applied to typed and live-looked-up names before the model: longest phrase first, then
+single words with a plural fallback; unknown words (brands, Spanish words) are kept, so Spanish
+names pass through unchanged. Same rules in `src/translate.py` (Streamlit) and `web/model.js`
+(browser); the parity test now also checks both give identical translations. The app shows
+"Read as: …" when it translated. The model, threshold and metrics are unchanged. We chose this over
+retraining on English OFF names because retraining would change every reported number on the day
+of the expo; retraining with English names is the better long-term fix.
+**Result:** set 1 (the 20 pairs above, used while writing the dictionary): same grade as Spanish
+13/20 → 20/20, confident answers 9 → 13 (Spanish: 13). Set 2 (20 pairs written before the
+dictionary, held out): 13/20 → 18/20, confident 11 → 17 (Spanish: 15). The two held-out misses:
+"Oat flakes" ("flakes" was missing; added afterwards, so set 2 is no longer clean) and "Fresh eggs"
+(word-by-word translation gives "fresco huevos", not the plural "frescos"). Translation parity
+JS vs Python: 20/20 identical. Spanish names: unchanged.

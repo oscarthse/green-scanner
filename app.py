@@ -13,6 +13,8 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))  # so joblib can unpickle Featurizer
 
+from translate import to_spanish  # noqa: E402
+
 GRADES = ["A", "B", "C", "D", "E"]
 COLORS = {"A": "#1e8f4e", "B": "#7ac142", "C": "#f2c12e", "D": "#ef7d1a", "E": "#d7301f",
           "?": "#8a8f98"}
@@ -197,7 +199,7 @@ def show(classes, proba, basis, category, threshold, title, subtitle="", officia
 
 def mini(name: str, threshold: float):
     """Compact card for the compare tab."""
-    row = pd.DataFrame({"product_name": [name], "brands": [""]})
+    row = pd.DataFrame({"product_name": [to_spanish(name)], "brands": [""]})
     classes, proba, _, category = predict_from_name(bundle, row)
     pred, conf, second, sure, shown = summarize(classes, proba, threshold)
     remember("compare", name, shown, conf)
@@ -257,11 +259,16 @@ with scan:
 with typed:
     example = st.pills("Try an example", EXAMPLE_NAMES, key="name_pick")
     name = st.text_input("Product name", placeholder="e.g. Bebida de avena sin azúcar",
-                         help="Any product, even one that is not in Open Food Facts. Spanish, "
-                              "Catalan or English, as it reads on the pack.").strip()
+                         help="Any product, even one that is not in Open Food Facts. Spanish "
+                              "or English, as it reads on the pack.").strip()
     name = name or example or ""
     if name:
-        row = pd.DataFrame({"product_name": [name], "brands": [""]})
+        # English words are translated to Spanish first (src/en_es.json): the model's
+        # vocabulary comes from mostly Spanish product names
+        es = to_spanish(name)
+        row = pd.DataFrame({"product_name": [es], "brands": [""]})
+        if es != name.lower().strip():
+            st.caption(f":material/translate: Read as: **{esc(es)}**")
         show(*predict_from_name(bundle, row), threshold, name, "Typed by you", row=row,
              source="name")
 

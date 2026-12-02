@@ -126,6 +126,19 @@ def export_parity_sample(bundle, products: pd.DataFrame) -> None:
               ensure_ascii=False)
 
 
+def export_vocab() -> None:
+    """English -> Spanish vocabulary (src/en_es.json) and Python translations for the parity test."""
+    import shutil
+    from translate import to_spanish
+    shutil.copy(ROOT / "src" / "en_es.json", OUT / "en_es.json")
+    names = ["Chicken breast", "Extra virgin olive oil", "Semi-skimmed milk", "Strawberries", "Cherries",
+             "Ground coffee", "Oat flakes", "Fresh eggs", "Vanilla ice cream", "Tuna in oil",
+             "Queso Burgos", "Café molido", "Leche entera", "jamón serrano 100% ibérico", "Mini cookies",
+             "Sugar free cola", "Peanut-butter crackers", "Hot dog sausages", "Baby food apple", "Rice milk"]
+    json.dump([{"text": n, "es": to_spanish(n)} for n in names],
+              (ROOT / "data" / "translate_sample.json").open("w", encoding="utf-8"), ensure_ascii=False)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     bundle = joblib.load(ROOT / "models" / "model.joblib")
@@ -135,6 +148,7 @@ def main() -> None:
     export_products(bundle, products)
     export_meta(products)
     export_parity_sample(bundle, products)
+    export_vocab()
     for f in sorted(OUT.iterdir()):
         print(f"  {f.name:18s} {f.stat().st_size / 1e6:6.2f} MB")
 

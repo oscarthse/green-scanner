@@ -28,5 +28,10 @@ for (const s of sample) {
 const n = sample.length;
 console.log(`grade: same top grade ${sameTop}/${n}, max probability difference ${maxDiff.toExponential(2)}`);
 console.log(`category (pruned): agrees with full model ${(100 * sameCat / n).toFixed(1)}%`);
-if (sameTop !== n || maxDiff > 1e-3) { console.log("PARITY FAILED"); process.exit(1); }
+const voc = JSON.parse(readFileSync(join(web, "data", "en_es.json"), "utf8"));
+const tr = JSON.parse(readFileSync(join(web, "..", "data", "translate_sample.json"), "utf8"));
+const trBad = tr.filter(t => GS.toSpanish(t.text, voc) !== t.es);
+console.log(`translation: ${tr.length - trBad.length}/${tr.length} identical to Python`);
+for (const t of trBad) console.log(`  ${t.text}: JS "${GS.toSpanish(t.text, voc)}" vs Python "${t.es}"`);
+if (sameTop !== n || maxDiff > 1e-3 || trBad.length) { console.log("PARITY FAILED"); process.exit(1); }
 console.log("parity passed");
